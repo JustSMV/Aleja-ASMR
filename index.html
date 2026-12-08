@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#bfe3d6">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Aleja ASMR">
+  <meta name="format-detection" content="telephone=no">
+  <meta name="description" content="Clínica ASMR de limpieza extrema: extracciones, manos, pies y objetos súper sucios. Con gatos, misiones diarias y récords.">
+  <title>Aleja ASMR</title>
+  <link rel="icon" type="image/png" href="./assets/brand/icon-64.png">
+  <link rel="apple-touch-icon" href="./assets/brand/icon-180.png">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="topbar">
+      <button id="btnHome" class="icon-btn hidden" aria-label="Volver al inicio">
+        <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="brand">
+        <span class="brand-logo" role="img" aria-label="Aleja ASMR"></span>
+        <span id="levelLabel" class="brand-sub">Nivel 1</span>
+      </div>
+      <div class="coins" aria-label="Monedas">
+        <span class="coin-dot" aria-hidden="true"></span>
+        <span id="coinLabel">0</span>
+      </div>
+      <div class="audio-ctrl">
+        <button id="btnMute" class="icon-btn" aria-label="Silenciar sonido" aria-pressed="false"></button>
+        <input id="volume" type="range" min="0" max="100" step="1" value="70" aria-label="Volumen">
+      </div>
+    </header>
+
+    <main class="main">
+      <!-- INICIO -->
+      <section id="screenHome" class="screen active">
+        <div class="card home-card">
+          <h1 class="hero-logo"><span class="sr-only">Aleja ASMR</span></h1>
+          <p class="tagline">Clínica ASMR de limpieza extrema</p>
+          <div class="level-box">
+            <div class="level-row"><b id="homeLevel">Nivel 1</b><span id="homeXp">0 / 60 XP</span></div>
+            <div class="progress"><div id="homeXpBar"></div></div>
+          </div>
+          <button id="btnPlay" class="btn primary big">Partida aleatoria</button>
+          <button id="btnModes" class="btn big">Elegir caso</button>
+          <div class="menu-grid">
+            <button id="btnMissions" class="btn menu-btn">Misiones<span id="missionBadge" class="badge hidden">0</span></button>
+            <button id="btnAlbum" class="btn menu-btn">Álbum de gatos</button>
+            <button id="btnRecords" class="btn menu-btn">Récords</button>
+            <button id="btnShop" class="btn menu-btn">Tienda</button>
+            <button id="btnStyle" class="btn menu-btn">Estilo</button>
+          </div>
+          <p class="fineprint">Tu progreso se guarda automáticamente en este dispositivo.</p>
+        </div>
+      </section>
+
+      <!-- CASOS -->
+      <section id="screenModes" class="screen panel">
+        <div class="panel-head"><h2>Elige un caso</h2><p class="panel-sub">Cada partida genera impurezas y suciedad nuevas.</p></div>
+        <div id="modeList" class="grid modes"></div>
+      </section>
+
+      <!-- JUEGO -->
+      <section id="screenGame" class="screen game-screen">
+        <div class="phasebar">
+          <div class="phase-steps">
+            <span data-step="0">1</span><span data-step="1">2</span><span data-step="2">3</span>
+          </div>
+          <p id="phaseHint" class="phase-hint"></p>
+          <div class="progress"><div id="phaseProgress"></div></div>
+        </div>
+        <div id="stage" class="stage">
+          <canvas id="canvas"></canvas>
+          <div id="caseChip" class="chip-label case-chip"></div>
+          <div id="patternBanner" class="chip-label pattern-banner hidden"></div>
+          <div id="combo" class="combo"></div>
+          <div id="catMini" class="cat-mini" aria-hidden="true"><div class="cat-mini-media"></div><span class="cat-mini-text"></span></div>
+          <div id="toast" class="toast" role="status" aria-live="polite"></div>
+        </div>
+        <div class="toolbar">
+          <div id="tools" class="tools"></div>
+          <button id="btnNext" class="btn primary">Continuar</button>
+        </div>
+      </section>
+
+      <!-- MISIONES -->
+      <section id="screenMissions" class="screen panel">
+        <div class="panel-head"><h2>Misiones diarias</h2><p id="missionDate" class="panel-sub"></p></div>
+        <div id="missionList" class="mission-list"></div>
+      </section>
+
+      <!-- ÁLBUM -->
+      <section id="screenAlbum" class="screen panel">
+        <div class="panel-head"><h2>Álbum de gatos</h2><p id="albumCount" class="panel-sub"></p></div>
+        <div id="albumList" class="grid album"></div>
+      </section>
+
+      <!-- RÉCORDS -->
+      <section id="screenRecords" class="screen panel">
+        <div class="panel-head"><h2>Récords personales</h2><p class="panel-sub">Medallas: Bronce 50+, Plata 70+, Oro 85+, S 95+</p></div>
+        <div id="recordList" class="record-list"></div>
+      </section>
+
+      <!-- TIENDA -->
+      <section id="screenShop" class="screen panel">
+        <div class="panel-head">
+          <h2>Tienda</h2>
+          <div class="tabs" id="shopTabs">
+            <button data-tab="tools" class="active">Utensilios</button>
+            <button data-tab="bg">Temas</button>
+            <button data-tab="up">Mejoras</button>
+          </div>
+        </div>
+        <div id="shopList" class="grid"></div>
+      </section>
+
+      <!-- ESTILO -->
+      <section id="screenStyle" class="screen panel">
+        <div class="panel-head"><h2>Estilo</h2></div>
+        <div id="styleList" class="style-list"></div>
+      </section>
+
+      <!-- RESUMEN -->
+      <section id="screenSummary" class="screen">
+        <div class="card summary-card">
+          <p id="sumCase" class="panel-sub"></p>
+          <div id="sumMedal" class="medal"></div>
+          <h2 id="sumTitle">Sesión completada</h2>
+          <p id="sumScore" class="sum-score"></p>
+          <ul id="sumList" class="sum-list"></ul>
+          <p id="sumExtra" class="levelup"></p>
+          <button id="btnAgain" class="btn primary big">Otra partida</button>
+          <button id="btnSumHome" class="btn">Volver al inicio</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- REACCIÓN DE GATO -->
+    <div id="catOverlay" class="cat-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="catTitle">
+      <div class="cat-card">
+        <span id="catNew" class="cat-new hidden">Nueva en tu álbum</span>
+        <div id="catMedia" class="cat-media"></div>
+        <h3 id="catTitle"></h3>
+        <p id="catText"></p>
+        <button id="catOk" class="btn primary big">Seguir</button>
+      </div>
+    </div>
+  </div>
+  <script src="./game.js"></script>
+</body>
+</html>
