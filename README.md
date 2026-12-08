@@ -115,3 +115,11 @@ El buzón guarda los últimos 500 mensajes y limita los envíos a uno cada 15 se
 2. En vercel.com/new, pulsa **Import** junto al repositorio.
 3. En Framework Preset elige **Other**, deja Root Directory en `./` y los comandos de build vacíos.
 4. Pulsa **Deploy**. Cada commit nuevo en GitHub se publica solo.
+
+## Modos y variedad (v5)
+
+- **Clínica por días**: botón principal del inicio. Cada día llegan de 3 a 5 clientes con pedidos (prisa, piel sensible, perfeccionista, combo, gusanos, patrón). Se califican con estrellas, dejan propina y al cerrar el día hay bono y reputación. La dificultad sube con los días.
+- **Jugar libre**: elige modo (Libre, Contrarreloj, Precisión, Zen) y caso. Incluye el **Jefe semanal** (semilla por semana ISO, +300 monedas una vez por semana).
+- **Eventos sorpresa** en partida: punto dorado (x5 monedas), monedas dobles, cliente impaciente y gusano fugitivo.
+- **Colección y logros**: impurezas descubiertas, 18 logros con recompensa y 2 casos secretos (Nariz de ogro, Pie del pantano).
+- La partida termina sola al quedar completa; la cámara es fija (todo el caso a la vista, sin desplazar ni hacer zoom) y ya no se guardan fotos.

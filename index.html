@@ -50,13 +50,14 @@
               <div id="diffRow" class="seg"></div>
             </div>
             <div class="play-row">
-              <button id="btnPlay" class="btn primary big">Partida aleatoria</button>
-              <button id="btnModes" class="btn big">Elegir caso</button>
+              <button id="btnPlay" class="btn primary big">Clínica · Día 1</button>
+              <button id="btnModes" class="btn big">Jugar libre</button>
             </div>
             <div class="menu-grid">
               <button id="btnMissions" class="btn menu-btn">Misiones<span id="missionBadge" class="badge hidden">0</span></button>
-              <button id="btnAlbum" class="btn menu-btn">Álbum</button>
+              <button id="btnAlbum" class="btn menu-btn">Gatos</button>
               <button id="btnRecords" class="btn menu-btn">Récords</button>
+              <button id="btnCollection" class="btn menu-btn">Colección</button>
               <button id="btnShop" class="btn menu-btn">Tienda</button>
               <button id="btnStyle" class="btn menu-btn">Estilo</button>
               <button id="btnSettings" class="btn menu-btn">Ajustes</button>
@@ -73,7 +74,8 @@
 
       <!-- CASOS -->
       <section id="screenModes" class="screen panel">
-        <div class="panel-head"><h2>Elige un caso</h2><p class="panel-sub">Cada partida genera impurezas y suciedad nuevas.</p></div>
+        <div class="panel-head"><h2>Jugar libre</h2><p class="panel-sub">Elige un modo y luego un caso.</p></div>
+        <div id="modeBar" class="mode-bar"></div>
         <div id="modeList" class="grid modes"></div>
       </section>
 
@@ -88,10 +90,11 @@
             <button id="hudMissions" class="hud-ico" type="button" aria-label="Misiones de hoy"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/></svg><span id="hudMissionBadge" class="hud-badge hidden">0</span></button>
             <button id="hudMute" class="hud-ico" type="button" aria-label="Silenciar sonido"></button>
             <button id="btnLight" class="hud-ico" type="button" aria-label="Cambiar luz"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
-            <button id="btnCenter" class="hud-ico" type="button" aria-label="Centrar vista"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/><circle cx="12" cy="12" r="2"/></svg></button>
             <button id="btnFinish" class="hud-btn primary" type="button">Terminar</button>
           </div>
           <div id="hudMissionPanel" class="hud-panel hidden" role="dialog" aria-label="Misiones de hoy"></div>
+          <div id="eventChip" class="event-chip hidden"></div>
+          <div id="completeBanner" class="complete-banner hidden"></div>
           <div id="patternBanner" class="chip-label pattern-banner hidden"></div>
           <div id="combo" class="combo"></div>
           <div id="boostBar" class="boost-bar"></div>
@@ -122,9 +125,17 @@
       <!-- ÁLBUM -->
       <section id="screenAlbum" class="screen panel">
         <div class="panel-head"><h2>Álbum</h2>
-          <div class="tabs" id="albumTabs"><button data-tab="photos" class="active">Fotos</button><button data-tab="cats">Gatos</button></div>
+          <div class="tabs hidden" id="albumTabs"><button data-tab="cats" class="active">Gatos</button></div>
           <p id="albumCount" class="panel-sub"></p></div>
         <div id="albumList" class="album-list"></div>
+      </section>
+
+      <!-- COLECCIÓN Y LOGROS -->
+      <section id="screenCollection" class="screen panel">
+        <div class="panel-head"><h2>Colección</h2>
+          <div class="tabs" id="collTabs"><button data-tab="items" class="active">Impurezas</button><button data-tab="ach">Logros</button></div>
+          <p id="collSub" class="panel-sub"></p></div>
+        <div id="collList"></div>
       </section>
 
       <!-- RÉCORDS -->
@@ -180,11 +191,10 @@
           <div id="sumMedal" class="medal"></div>
           <h2 id="sumTitle">Sesión completada</h2>
           <p id="sumScore" class="sum-score"></p>
-          <div class="ba"><figure><img id="sumBefore" alt="Antes"><figcaption>Antes</figcaption></figure><figure><img id="sumAfter" alt="Después"><figcaption>Después</figcaption></figure></div>
           <ul id="sumList" class="sum-list"></ul>
           <p id="sumExtra" class="levelup"></p>
           <button id="btnAgain" class="btn primary big">Otra partida</button>
-          <div class="sum-actions"><button id="btnSumShare" class="btn">Guardar foto</button><button id="btnSumHome" class="btn">Inicio</button></div>
+          <button id="btnSumHome" class="btn">Volver al inicio</button>
         </div>
       </section>
     </main>

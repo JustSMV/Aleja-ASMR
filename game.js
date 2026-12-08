@@ -279,6 +279,8 @@
     feedback: [],
     settings: { ...DEFAULT_SETTINGS },
     photos: [],
+    clinic: { day: 1, idx: 0, queue: [], results: [], rep: 0, bestDay: 0 },
+    collection: {}, scenes100: [], ach: {}, weekly: { week: '', done: false }, mode: 'normal',
   });
 
   function loadSave() {
@@ -302,7 +304,12 @@
         unlockedScenes: Array.isArray(s.unlockedScenes) ? s.unlockedScenes : [],
         feedback: Array.isArray(s.feedback) ? s.feedback.slice(0, 30) : [],
         settings: { ...DEFAULT_SETTINGS, ...(s.settings || {}) },
-        photos: Array.isArray(s.photos) ? s.photos.slice(0, 12) : [],
+        photos: [],
+        clinic: { ...d.clinic, ...(s.clinic || {}) },
+        collection: { ...(s.collection || {}) },
+        scenes100: Array.isArray(s.scenes100) ? s.scenes100 : [],
+        ach: { ...(s.ach || {}) },
+        weekly: { ...d.weekly, ...(s.weekly || {}) },
       };
     } catch (_) {
       return d;
@@ -520,7 +527,7 @@
     const v = VIEW[(S && S.caseId) || 'def'] || VIEW.def;
     const contain = Math.min(W / v[2], H / v[3]), cover = Math.max(W / 1000, H / 1000);
     // Acerca un poco si así la textura llena la pantalla, sin recortar más del 20 % del encuadre
-    FITK = Math.min(contain * 1.22, Math.max(contain, cover));
+    FITK = contain; void cover;
     FITX = (W - v[2] * FITK) / 2 - v[0] * FITK;
     FITY = (H - v[3] * FITK) / 2 - v[1] * FITK;
     const tw = 1000 * FITK;
@@ -536,11 +543,13 @@
     U = clamp(FITK * 2.75, 1, 2.2);
   }
   function clampCam() {
+    CAM.zoom = 1; CAM.px = 0; CAM.py = 0; applyCam(); return;
     const lim = Math.max(W, H) * (CAM.zoom - 0.6);
     CAM.px = clamp(CAM.px, -lim, lim); CAM.py = clamp(CAM.py, -lim, lim);
     applyCam();
   }
   function zoomAt(sx, sy, factor) {
+    return; // cámara fija: todo el caso siempre a la vista
     const vx = toVX(sx), vy = toVY(sy);
     CAM.zoom = clamp(CAM.zoom * factor, 1, 4);
     applyCam();
@@ -686,7 +695,7 @@
   function radial(g, x, y, r, col) { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
 
   // --- Geometría de cada caso ---
-  function sceneTone() { return S && S.caseId === 'back' ? OGRE_TONE : byId(SKIN_TONES, save.equipped.tone); }
+  function sceneTone() { return S && (S.caseId === 'back' || S.variant === 'ogre') ? OGRE_TONE : byId(SKIN_TONES, save.equipped.tone); }
 
   function geoNose(B) {
     const c = S.client || CLIENTS[0], w = c.width, tp = c.tip, tone = sceneTone();
@@ -1385,7 +1394,7 @@
     return Math.random() < 0.12 * pm;
   }
 
-  function newSession(caseId) {
+  function newSession(caseId, opts = {}) {
     caseId = caseId || chooseRandomScene();
     save.lastScene = caseId;
     const meta = SCENES[caseId];
@@ -1403,22 +1412,23 @@
       extracted: 0, removedW: 0, totalW: 0, resCreated: 0, resWiped: 0, mainDone: false,
       wormsOut: 0, wormSnaps: 0, curZone: -1, fullY: 0, dirty: null, lotion: false, mask: false,
     };
+    setupMode(opts);
     resetCam();
     showScreen('game');
     resize();
     buildSurface();
     if (S.kind === 'skin') genPlugs(); else genDirt();
     genWorms();
-    if (decidePattern()) setupPattern();
+    if (S.mode !== 'zen' && S.mode !== 'time' && decidePattern()) setupPattern();
     if (S.pattern && S.pattern.type === 'memory') S.memoUntil = 4;
-    el.caseChip.textContent = (S.client ? `${S.client.name} · ${S.client.desc}` : meta.name) + (S.rareCase ? ' · caso raro' : '') + ' · ' + diff().name;
+    el.caseChip.textContent = modeTag() + (S.client ? `${S.client.name} · ${S.client.desc}` : meta.name) + (S.rareCase ? ' · caso raro' : '') + ' · ' + diff().name;
+    afterSetupMode();
     el.pattern.classList.toggle('hidden', !S.pattern);
     if (S.pattern) el.pattern.textContent = patternLabel();
     el.aftercare.classList.add('hidden');
     el.finish.textContent = 'Terminar';
     S.fullY = null;
     relightRect(0, 0, T - 1, T - 1);
-    S.needBefore = true;
     renderTools();
     renderBoostBar();
     S.hintAt = 0;
@@ -1435,11 +1445,11 @@
 
   function genPlugs() {
     const lvl = save.level, d = diff(), c = S.client || { plugs: 1, deep: 1, white: 1 };
-    let count = Math.round((10 + Math.min(lvl, 10) * 1.6) * d.count * c.plugs);
+    let count = Math.round((10 + Math.min(lvl, 10) * 1.6) * d.count * c.plugs * (S.countK || 1));
     if (S.caseId === 'back') count = Math.round(count * 0.85);
-    count = clamp(count, 6, 34);
+    count = clamp(count, 6, S.mode === 'boss' ? 40 : 34);
     const deepW = (0.4 + 2.2 * set01('depth')) * c.deep * (S.caseId === 'back' ? 1.5 : 1);
-    const giantW = set01('rare') * (S.caseId === 'back' ? 2.4 : 0.9);
+    const giantW = set01('rare') * (S.caseId === 'back' ? 2.4 : 0.9) * (S.giantK || 1) + (S.giantK ? 0.6 : 0);
     const weights = [['small', 5], ['large', 2.4 + lvl * 0.1], ['white', 1.6 * c.white], ['deep', deepW], ['giant', giantW]];
     const sizeK = (0.75 + 0.6 * set01('size')) * (S.caseId === 'back' ? 1.25 : 1);
     let tries = 0;
@@ -1527,6 +1537,8 @@
     if (S.caseId === 'back' || S.caseId === 'toe') n = 2 + Math.round(d.count * 1.5);
     else if (S.caseId === 'eye') n = 3 + Math.round(d.count * 1.5);
     else if (['nose', 'hand', 'foot'].includes(S.caseId) && Math.random() < d.worms) { n = Math.random() < 0.5 ? 1 : 2; S.rareCase = true; }
+    if (S.forceWorms) { n = Math.max(n, S.forceWorms); S.rareCase = true; }
+    if (S.mode === 'zen') n = 0;
     let tries = 0;
     while (S.worms.length < n && tries < 3000) {
       tries++;
@@ -1629,6 +1641,7 @@
     gesture = { d0: Math.max(10, dist(pts[0].x, pts[0].y, pts[1].x, pts[1].y)), z0: CAM.zoom, vx: toVX(mx), vy: toVY(my) };
   }
   function updateGesture() {
+    return;
     const pts = [...pointers.values()];
     if (pts.length < 2) return;
     const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
@@ -1682,8 +1695,7 @@
     if (!S) return;
     e.preventDefault();
     const [x, y] = localPos(e);
-    if (e.ctrlKey || e.metaKey) zoomAt(x, y, Math.exp(-e.deltaY * 0.012));
-    else { CAM.px -= e.deltaX; CAM.py -= e.deltaY; clampCam(); }
+    void x; void y;
   }, { passive: false });
 
   function findPlug(x, y, filter) {
@@ -1757,14 +1769,16 @@
     p.state = 'gone'; p.p = 1; p.press = 0;
     S.extracted++;
     const ty = TYPES[p.type];
-    S.removedW += ty.coins;
+    if (!p.gold) S.removedW += ty.coins;
+    collect(p.gold ? 'golden' : p.type);
+    if (p.gold) { AudioFX.chime(); toast('¡Punto dorado! +' + Math.round(ty.coins * 5 * coinMul()) + ' monedas'); showCatMini('shock'); }
     S.combo = S.time - S.lastExtract < 2.5 ? S.combo + 1 : 0;
     S.lastExtract = S.time;
     S.bestCombo = Math.max(S.bestCombo, S.combo + 1);
     save.stats.careStreak++;
     save.stats.bestCareStreak = Math.max(save.stats.bestCareStreak, save.stats.careStreak);
     if (S.pattern && p.order === S.nextOrder) { S.nextOrder++; if (S.nextOrder > S.pattern.N) toast('Secuencia completa'); }
-    const gain = Math.round(ty.coins * (1 + S.combo * 0.15));
+    const gain = Math.round(ty.coins * (1 + S.combo * 0.15) * (p.gold ? 5 : 1) * coinMul());
     S.coins += gain;
     const x = toSX(p.vx), y = toSY(p.vy), rpx = p.r * K;
     for (let k = 0; k < 8; k++) {
@@ -2111,7 +2125,7 @@
       if (step > S.lastStep) {
         for (let s = S.lastStep + 1; s <= step; s++) {
           S.combo++; S.bestCombo = Math.max(S.bestCombo, S.combo);
-          S.coins += Math.round(3 * (1 + S.combo * 0.08));
+          S.coins += Math.round(3 * (1 + S.combo * 0.08) * coinMul());
           if (s % 4 === 0) { S.floats.push({ x: P.x, y: P.y - 30 * U, text: `${s * 5} %`, life: 1 }); AudioFX.coin(); }
         }
         S.lastStep = step;
@@ -2145,11 +2159,11 @@
   }
   function extractWorm(w) {
     w.state = 'done'; w.red = Math.max(w.red, 0.5);
-    S.wgrab = null; S.wormsOut++;
+    S.wgrab = null; S.wormsOut++; collect(w.kind === 'hair' ? 'hair' : 'worm');
     S.combo = S.time - S.lastExtract < 3 ? S.combo + 1 : 0;
     S.lastExtract = S.time;
     S.bestCombo = Math.max(S.bestCombo, S.combo + 1);
-    const gain = Math.round((w.kind === 'hair' ? 6 : 14) * (1 + S.combo * 0.15));
+    const gain = Math.round((w.kind === 'hair' ? 6 : 14) * (1 + S.combo * 0.15) * coinMul());
     S.coins += gain;
     const hx = toSX(w.vx), hy = toSY(w.vy);
     S.particles.push({ kind: 'wormfly', x: P.x, y: P.y, vx: rand(-80, 80) * U, vy: -200 * U, ang: Math.atan2(P.y - hy, P.x - hx), va: rand(-5, 5), len: w.maxLen * K * 0.8, w: Math.max(2, w.r * K * 1.4), col: w.col, hair: w.kind === 'hair', life: 1.3, max: 1.3 });
@@ -2228,7 +2242,7 @@
       if (wormsLeft()) return 'Quedan gusanos: agárralos con la pinza y tira despacio';
       if (S.residues.length) return `Limpia el sebo que quedó con la toallita (${S.residues.length})`;
       if (maxRedArea() > 0.25) return 'Calma la piel roja con el algodón frío';
-      return 'Piel limpia: toca Terminar para el cuidado final';
+      return 'Calma las zonas rojas con el algodón frío';
     }
     const wet = S.wet.reduce((a, b) => a + b, 0) / S.wet.length;
     if (!S.mainDone) {
@@ -2277,9 +2291,10 @@
       AudioFX.setVoice('hum', voices.hum, voices.humF);
     }
     const pct = Math.floor(progress() * 100);
-    if (pct !== S.lastPct) { S.lastPct = pct; el.progress.textContent = `Limpio ${pct} %`; el.progBar.style.width = pct + '%'; }
+    if (pct !== S.lastPct || S.mode === 'time' || S.mode === 'precision') { S.lastPct = pct; el.progress.textContent = progressLabel(pct); el.progBar.style.width = pct + '%'; }
     const cn = save.coins + (S.coins || 0);
     if (cn !== S.lastCoins) { S.lastCoins = cn; el.hudCoins.textContent = cn; }
+    varietyTick(dt, pct);
     if (S.time >= (S.hintAt || 0)) {
       S.hintAt = S.time + 0.6;
       const h = hintText();
@@ -2303,12 +2318,8 @@
       return;
     }
     clearTimeout(finishArmTimer);
-    S.phase = 'after';
     AudioFX.silence();
-    if (S.kind === 'skin' || SCENES[S.caseId].skin) {
-      el.aftercare.classList.remove('hidden');
-      $('#acLotion').disabled = false; $('#acMask').disabled = false;
-    } else finishSession();
+    finishSession();
   }
   function applyLotion() {
     if (!S || S.lotion) return;
@@ -2337,11 +2348,10 @@
 
   function finishSession() {
     if (!S || S.phase === 'done') return;
+    hideEventUI();
     el.aftercare.classList.add('hidden');
     S.phase = 'done';
     P.hover = false; P.down = false;
-    render();
-    const after = snapshot(320);
     AudioFX.silence();
     const irr = clamp(S.irritation, 0, 1);
     let completion, finishQ, par;
@@ -2351,7 +2361,7 @@
       par = (S.imps.length * 3.2 + 30 + S.worms.length * 6) * diff().par;
     } else {
       completion = S.mainDone ? 1 : progress();
-      finishQ = S.caseId === 'eye' ? clamp(1 - avgRed() * 3, 0, 1) : shineCoverage();
+      finishQ = S.caseId === 'eye' ? clamp(1 - avgRed() * 3, 0, 1) : 0.7 + 0.3 * shineCoverage();
       par = (75 + save.level * 4 + S.worms.length * 8) * diff().par;
     }
     const care = 1 - irr;
@@ -2360,15 +2370,18 @@
     let score = Math.round(completion * 55 + care * 25 + finishQ * 10 + speedQ * 10 + (patternOk ? 5 : 0) + (S.lotion ? 2 : 0) + (S.mask ? 2 : 0));
     score = clamp(score, 0, 100);
     if (completion < 0.5) score = Math.min(score, 45);
+    if (S.mode === 'precision' && S.failed) score = Math.min(score, 40);
     const medal = medalFor(score);
     const dd = diff();
-    const coins = Math.round((S.coins + MEDAL_COINS[medal.id] + (patternOk ? 25 : 0)) * dd.mult * (S.magnet ? 1.5 : 1));
+    const MR = modeResult(score, medal, completion, irr);
+    const coins = Math.round((S.coins + (S.mode === 'zen' ? 0 : MEDAL_COINS[medal.id]) + (patternOk ? 25 : 0)) * dd.mult * (S.magnet ? 1.5 : 1)) + MR.bonus;
     const xpGain = Math.round((20 + score / 2) * dd.mult);
 
     save.coins += coins;
     save.sessions++;
     save.stats.extracted += S.extracted;
-    if (medal.id !== 'none') save.stats.medals[medal.id] = (save.stats.medals[medal.id] || 0) + 1;
+    if (medal.id !== 'none' && S.mode !== 'zen') save.stats.medals[medal.id] = (save.stats.medals[medal.id] || 0) + 1;
+    if (completion >= 0.99 && !save.scenes100.includes(sceneKey())) save.scenes100.push(sceneKey());
     save.stats.bestCombo = Math.max(save.stats.bestCombo, S.bestCombo);
     const rec = save.records[S.caseId] || { best: 0, medal: 'none', time: 0, plays: 0 };
     const newRecord = score > rec.best;
@@ -2386,17 +2399,12 @@
     if (patternOk) track('pattern');
     if (S.kind === 'clean' && finishQ >= 0.9) track('shine');
     const title = S.client ? `${SCENES[S.caseId].name} · ${S.client.name}` : SCENES[S.caseId].name;
-    if (after) {
-      save.photos.unshift({ id: Date.now().toString(36), at: localDate(), title, score, medal: medal.id, before: S.before || '', after });
-      save.photos = save.photos.slice(0, 12);
-    }
     persist();
 
     $('#sumCase').textContent = title;
     const md = $('#sumMedal'); md.className = 'medal ' + medal.cls; md.textContent = medal.letter;
-    $('#sumTitle').textContent = medal.id === 'none' ? 'Sesión terminada' : `Medalla ${medal.name}`;
+    $('#sumTitle').textContent = MR.title || (medal.id === 'none' ? 'Sesión terminada' : `Medalla ${medal.name}`);
     $('#sumScore').textContent = `${score} / 100 puntos`;
-    $('#sumBefore').src = S.before || after; $('#sumAfter').src = after;
     const rows = [
       ['Limpio', Math.round(completion * 100) + ' %'],
       ['Cuidado de la zona', Math.round(care * 100) + ' %'],
@@ -2407,6 +2415,7 @@
     if (S.worms.length) rows.push(['Gusanos y vellos', `${S.wormsOut} / ${S.worms.length}${S.wormSnaps ? ` (${S.wormSnaps} rotos)` : ''}`]);
     if (S.pattern) rows.push(['Reto de patrón', patternOk ? 'Superado' : `No superado (${S.patternErrors} errores)`]);
     if (S.lotion || S.mask) rows.push(['Cuidado final', [S.lotion ? 'loción' : '', S.mask ? 'mascarilla' : ''].filter(Boolean).join(' y ')]);
+    MR.rows.forEach((r) => rows.push(r));
     rows.push(['Dificultad', `${dd.name} (x${dd.mult})`]);
     rows.push(['Monedas', `+${coins}${S.magnet ? ' con imán' : ''}`]);
     rows.push(['Experiencia', `+${xpGain} XP`]);
@@ -2419,8 +2428,10 @@
       if (unlocked.length) extra += ' Nuevo caso: ' + unlocked.map((id) => SCENES[id].name).join(', ') + '.';
     }
     if (!extra) extra = `Tienes ${save.coins} monedas: úsalas en la Tienda en potenciadores, utensilios, temas o casos nuevos.`;
-    $('#sumExtra').textContent = extra;
-    S.lastPhoto = save.photos[0];
+    if (MR.extra) extra = MR.extra + ' ' + (leveled ? extra : '');
+    $('#sumExtra').textContent = extra.trim();
+    $('#btnAgain').textContent = MR.again || 'Otra partida';
+    const achQ = checkAchievements();
     refreshHUD(true);
     AudioFX.chime();
     showScreen('summary');
@@ -2429,6 +2440,8 @@
     if (main) queue.push([main, `${medal.name}: ${score} puntos`]);
     if (patternOk) queue.push(['clap', 'Reto de patrón superado']);
     if (leveled) queue.push(['hearts', extra]);
+    if (MR.cat) queue.unshift(MR.cat);
+    achQ.forEach((q) => queue.push(q));
     setTimeout(() => queue.forEach(([id, txt]) => showCat(id, txt)), 450);
   }
 
@@ -2483,6 +2496,11 @@
     const dark = set01('color');
     const rise = Math.min(1, prog / 0.6);
     const jitter = S.target === p && P.down ? Math.sin(S.time * 40) * 0.4 * U : 0;
+    if (p.gold) {
+      const gl = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 3);
+      gl.addColorStop(0, `rgba(255,214,90,${0.45 + 0.2 * Math.sin(S.time * 5)})`); gl.addColorStop(1, 'rgba(255,214,90,0)');
+      ctx.fillStyle = gl; circle(x, y, r * 3);
+    }
     if (p.type === 'white') {
       const g = ctx.createRadialGradient(x + hx * r * 0.35, y + hy * r * 0.35, r * 0.05, x, y, r * 1.1);
       g.addColorStop(0, 'rgba(255,253,240,0.95)'); g.addColorStop(0.45, 'rgba(244,228,180,0.85)'); g.addColorStop(1, 'rgba(230,190,140,0)');
@@ -2498,7 +2516,8 @@
       ctx.fillStyle = `rgba(214,188,128,${0.3 + 0.55 * prog})`; circle(x + jitter, y, r * (0.9 + 0.3 * rise));
       ctx.fillStyle = 'rgba(30,15,8,0.28)'; blobPath(x + jitter - hx * r * 0.18 * rise, y - hy * r * 0.18 * rise + 1, r * (0.72 + 0.2 * rise), p.shape); ctx.fill();
       const g = ctx.createRadialGradient(x + hx * r * 0.3, y + hy * r * 0.3, r * 0.05, x, y, r);
-      g.addColorStop(0, deep ? '#efe0b6' : '#6a5544'); g.addColorStop(0.55, deep ? '#c9ad74' : capColor(dark)); g.addColorStop(1, capColor(Math.min(1, dark + 0.15)));
+      if (p.gold) { g.addColorStop(0, '#fff6c8'); g.addColorStop(0.5, '#f0bf3a'); g.addColorStop(1, '#a4740f'); }
+      else { g.addColorStop(0, deep ? '#efe0b6' : '#6a5544'); g.addColorStop(0.55, deep ? '#c9ad74' : capColor(dark)); g.addColorStop(1, capColor(Math.min(1, dark + 0.15))); }
       ctx.fillStyle = g; blobPath(x + jitter, y, r * (0.72 + 0.2 * rise), p.shape); ctx.fill();
       if (deep) { ctx.fillStyle = capColor(dark); circle(x + jitter, y, r * 0.3); }
       ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.ellipse(x + hx * r * 0.32, y + hy * r * 0.32, r * 0.16, r * 0.1, -0.5, 0, TAU); ctx.fill();
@@ -2752,21 +2771,34 @@
     const T = S.T, sx = toSX(0), sy = toSY(0), sw = 1000 * K, sh = 1000 * K;
     const needX = sx > 0.5 || sx + sw < W - 0.5, needY = sy > 0.5 || sy + sh < H - 0.5;
     ctx.setTransform((DPR * K) / S.ts, 0, 0, (DPR * K) / S.ts, DPR * OX, DPR * OY);
-    for (let j = needY ? -1 : 0; j <= (needY ? 1 : 0); j++) for (let i = needX ? -1 : 0; i <= (needX ? 1 : 0); i++) {
-      if (!i && !j) continue;
-      ctx.save(); ctx.translate(i === 1 ? 2 * T : 0, j === 1 ? 2 * T : 0); ctx.scale(i ? -1 : 1, j ? -1 : 1);
-      ctx.drawImage(S.lit, 0, 0); ctx.restore();
+    // Rellena los lados repitiendo en espejo solo una franja fina del borde (fondo), nunca el objeto
+    const sp = Math.round(90 * S.ts);
+    if (needX) {
+      const nL = Math.ceil(Math.max(0, sx) / (sp * K / S.ts)) + 1, nR = Math.ceil(Math.max(0, W - sx - sw) / (sp * K / S.ts)) + 1;
+      for (let k = 0; k < Math.max(nL, nR); k++) {
+        const flip = k % 2 === 0;
+        if (k < nL) { ctx.save(); ctx.translate(-sp * k, 0); if (flip) { ctx.scale(-1, 1); ctx.drawImage(S.lit, 0, 0, sp, T, 0, 0, sp, T); } else ctx.drawImage(S.lit, 0, 0, sp, T, -sp, 0, sp, T); ctx.restore(); }
+        if (k < nR) { ctx.save(); ctx.translate(T + sp * k, 0); if (flip) { ctx.scale(-1, 1); ctx.drawImage(S.lit, T - sp, 0, sp, T, -sp, 0, sp, T); } else ctx.drawImage(S.lit, T - sp, 0, sp, T, 0, 0, sp, T); ctx.restore(); }
+      }
+    }
+    if (needY) {
+      const nT = Math.ceil(Math.max(0, sy) / (sp * K / S.ts)) + 1, nB = Math.ceil(Math.max(0, H - sy - sh) / (sp * K / S.ts)) + 1;
+      for (let k = 0; k < Math.max(nT, nB); k++) {
+        const flip = k % 2 === 0;
+        if (k < nT) { ctx.save(); ctx.translate(0, -sp * k); if (flip) { ctx.scale(1, -1); ctx.drawImage(S.lit, 0, 0, T, sp, 0, 0, T, sp); } else ctx.drawImage(S.lit, 0, 0, T, sp, 0, -sp, T, sp); ctx.restore(); }
+        if (k < nB) { ctx.save(); ctx.translate(0, T + sp * k); if (flip) { ctx.scale(1, -1); ctx.drawImage(S.lit, 0, T - sp, T, sp, 0, -sp, T, sp); } else ctx.drawImage(S.lit, 0, T - sp, T, sp, 0, 0, T, sp); ctx.restore(); }
+      }
     }
     ctx.drawImage(S.lit, 0, 0);
     if (needX || needY) {
       ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-      ctx.fillStyle = 'rgba(20,12,10,0.28)';
+      ctx.fillStyle = 'rgba(20,12,10,0.12)';
       if (sx > 0) ctx.fillRect(0, 0, sx, H);
       if (sx + sw < W) ctx.fillRect(sx + sw, 0, W - sx - sw, H);
       if (sy > 0) ctx.fillRect(Math.max(0, sx), 0, Math.min(W, sx + sw) - Math.max(0, sx), sy);
       if (sy + sh < H) ctx.fillRect(Math.max(0, sx), sy + sh, Math.min(W, sx + sw) - Math.max(0, sx), H - sy - sh);
       const fade = 40;
-      const edge = (x0, y0, x1, y1) => { const gr = ctx.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(20,12,10,0.28)'); gr.addColorStop(1, 'rgba(20,12,10,0)'); return gr; };
+      const edge = (x0, y0, x1, y1) => { const gr = ctx.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(20,12,10,0.12)'); gr.addColorStop(1, 'rgba(20,12,10,0)'); return gr; };
       if (sx > 0) { ctx.fillStyle = edge(sx, 0, sx + fade, 0); ctx.fillRect(sx, 0, fade, H); }
       if (sx + sw < W) { ctx.fillStyle = edge(sx + sw, 0, sx + sw - fade, 0); ctx.fillRect(sx + sw - fade, 0, fade, H); }
     }
@@ -2828,7 +2860,6 @@
       if (S.time < (S.glovesUntil || 0)) { ctx.strokeStyle = 'rgba(122,79,214,0.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(P.x, P.y, 20 * U, 0, TAU); ctx.stroke(); }
     }
     drawStripView();
-    if (S.needBefore && S.time > 0.15 && S.fullY == null) { S.needBefore = false; S.before = snapshot(320); }
   }
 
   // --- Vista previa de cada caso (para el menú) ---
@@ -3226,7 +3257,7 @@
     if (ok) { AudioFX.chime(); showCat('hearts', 'Gracias por tu idea'); }
   });
 
-  const SCREENS = { feedback: '#screenFeedback', home: '#screenHome', modes: '#screenModes', game: '#screenGame', missions: '#screenMissions', album: '#screenAlbum', records: '#screenRecords', shop: '#screenShop', style: '#screenStyle', settings: '#screenSettings', summary: '#screenSummary' };
+  const SCREENS = { feedback: '#screenFeedback', home: '#screenHome', modes: '#screenModes', game: '#screenGame', missions: '#screenMissions', album: '#screenAlbum', records: '#screenRecords', shop: '#screenShop', style: '#screenStyle', settings: '#screenSettings', summary: '#screenSummary', collection: '#screenCollection' };
   function showScreen(name) {
     screen = name;
     document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
@@ -3235,11 +3266,12 @@
     document.body.classList.toggle('in-game', name === 'game');
     if (name !== 'game') { AudioFX.silence(); P.down = false; P.id = null; P.hover = false; pointers.clear(); gesture = null; el.catMini.classList.remove('show'); }
     if (name === 'home') { ensureDaily(); refreshHUD(); renderDiffRow(); renderHomeSide(); }
-    if (name !== 'game' && el.mPanel) el.mPanel.classList.add('hidden');
+    if (name !== 'game' && el.mPanel) { el.mPanel.classList.add('hidden'); hideEventUI(); }
     if (name === 'modes') renderModes();
     if (name === 'missions') { ensureDaily(); renderMissions(); }
     if (name === 'album') renderAlbum();
     if (name === 'records') renderRecords();
+    if (name === 'collection') renderCollection();
     if (name === 'shop') renderShop();
     if (name === 'style') renderStyle();
     if (name === 'settings') renderSettings();
@@ -3248,6 +3280,7 @@
 
   // --- Casos ---
   function renderModes() {
+    renderModeBar();
     const list = $('#modeList');
     list.innerHTML = '';
     const pending = [];
@@ -3265,7 +3298,7 @@
       b.addEventListener('click', () => {
         AudioFX.unlock();
         if (locked) { confirmBuy('scene-' + id, m.price, () => save.unlockedScenes.push(id), renderModes); return; }
-        AudioFX.click(); newSession(id);
+        AudioFX.click(); startMode(save.mode && MODES[save.mode] ? save.mode : 'normal', id);
       });
     });
     const next = () => { const it = pending.shift(); if (!it || screen !== 'modes') return; previewCase(it[0], it[1]); setTimeout(next, 16); };
@@ -3273,7 +3306,7 @@
   }
 
   // --- Álbum: fotos y gatos ---
-  let albumTab = 'photos';
+  let albumTab = 'cats';
   function dataUrlToBlob(url) {
     const [h, b] = url.split(',');
     const mime = (h.match(/:(.*?);/) || [])[1] || 'image/jpeg';
@@ -3411,6 +3444,7 @@
     ensureDaily();
     renderMissionMini($('#homeMissions'));
     $('#homeMissionReset').textContent = missionResetText();
+    $('#btnPlay').textContent = clinicLabel();
     const st = save.stats, m = st.medals || {};
     $('#homeStats').innerHTML = `<div><b>${save.sessions}</b><span>Partidas</span></div><div><b>${(m.s || 0) + (m.oro || 0)}</b><span>Oro o S</span></div><div><b>${Object.keys(save.album || {}).length}</b><span>Gatos</span></div><div><b>x${st.bestCombo || 0}</b><span>Mejor combo</span></div>`;
   }
@@ -3616,18 +3650,18 @@
   // Eventos
   // ===========================================================================
   const go = (fn) => () => { AudioFX.unlock(); AudioFX.click(); fn(); };
-  $('#btnPlay').addEventListener('click', go(() => newSession()));
+  $('#btnPlay').addEventListener('click', go(() => startClinic()));
   $('#btnModes').addEventListener('click', go(() => showScreen('modes')));
   $('#btnMissions').addEventListener('click', go(() => showScreen('missions')));
   $('#btnAlbum').addEventListener('click', go(() => showScreen('album')));
   $('#btnRecords').addEventListener('click', go(() => showScreen('records')));
+  $('#btnCollection').addEventListener('click', go(() => showScreen('collection')));
   $('#btnShop').addEventListener('click', go(() => showScreen('shop')));
   $('#btnStyle').addEventListener('click', go(() => showScreen('style')));
   $('#btnSettings').addEventListener('click', go(() => showScreen('settings')));
   $('#btnFeedback').addEventListener('click', go(() => showScreen('feedback')));
-  $('#btnAgain').addEventListener('click', go(() => newSession(S && Math.random() < 0.5 ? S.caseId : undefined)));
+  $('#btnAgain').addEventListener('click', go(() => playAgain()));
   $('#btnSumHome').addEventListener('click', go(() => { S = null; showScreen('home'); }));
-  $('#btnSumShare').addEventListener('click', go(() => { if (S && S.lastPhoto) sharePhoto(S.lastPhoto); }));
   el.home.addEventListener('click', go(() => { S = null; showScreen('home'); }));
   $('#hudBack').addEventListener('click', go(() => { S = null; showScreen('home'); }));
   $('#hudMissions').addEventListener('click', (e) => { e.stopPropagation(); AudioFX.unlock(); AudioFX.click(); toggleHudMissions(); });
@@ -3635,7 +3669,6 @@
   el.mPanel.addEventListener('pointerdown', (e) => e.stopPropagation());
   el.finish.addEventListener('click', () => { AudioFX.unlock(); AudioFX.click(); requestFinish(); });
   $('#btnLight').addEventListener('click', () => { if (!S || !S.lit) return; AudioFX.click(); setLight((CAM.light + 1) % LIGHTS.length); toast(`Luz: ${LIGHTS[CAM.light].name}`); });
-  $('#btnCenter').addEventListener('click', () => { AudioFX.click(); resetCam(); });
   $('#acLotion').addEventListener('click', () => { AudioFX.unlock(); applyLotion(); });
   $('#acMask').addEventListener('click', () => { AudioFX.unlock(); applyMask(); });
   $('#acDone').addEventListener('click', () => { AudioFX.click(); finishSession(); });
@@ -3704,6 +3737,350 @@
       render();
     }
     requestAnimationFrame(frame);
+  }
+
+  // ===========================================================================
+  // Variedad: clínica por días, modos de reto, eventos sorpresa, colección y logros
+  // ===========================================================================
+  const MODES = {
+    normal: { name: 'Libre', desc: 'Juega a tu ritmo con eventos sorpresa' },
+    time: { name: 'Contrarreloj', desc: 'Limpia todo antes de que se acabe el tiempo' },
+    precision: { name: 'Precisión', desc: 'Si irritas demasiado la zona, pierdes' },
+    zen: { name: 'Zen', desc: 'Sin tiempo, sin eventos, sin gusanos. Solo relajarse' },
+  };
+  const SECRETS = {
+    ogre: { base: 'nose', name: 'Nariz de ogro', desc: 'Piel verde, tapones gigantes y algún gusano', hint: 'Extrae 100 impurezas para descubrirla', need: (sv) => (sv.stats.extracted || 0) >= 100 },
+    swamp: { base: 'foot', name: 'Pie del pantano', desc: 'Barro, costras y una familia de gusanos', hint: 'Saca 15 gusanos para descubrirlo', need: (sv) => (sv.collection.worm || 0) >= 15 },
+  };
+  const CLINIC_REQUESTS = [
+    { id: 'fast', text: 'Tiene prisa: termina rápido', ok: (r) => r.time <= r.par * 0.9, label: (r) => `menos de ${fmtTime(r.par * 0.9)}` },
+    { id: 'gentle', text: 'Piel sensible: casi sin irritar', ok: (r) => r.irr < 0.1 },
+    { id: 'perfect', text: 'Perfeccionista: déjalo al 100 %', ok: (r) => r.completion >= 0.99 },
+    { id: 'combo', text: 'Quiere ver un combo x5', ok: (r) => r.combo >= 5, skin: true },
+    { id: 'worms', text: 'Cree que tiene gusanos: sácalos sin romperlos', ok: (r) => r.wormsAll && r.snaps === 0, worms: true },
+    { id: 'pattern', text: 'Le gustan los retos: supera el patrón', ok: (r) => r.patternOk, pattern: true, minLevel: 2 },
+  ];
+  const COLLECTION = [
+    ['small', 'Punto negro'], ['large', 'Comedón'], ['white', 'Punto blanco'], ['deep', 'Tapón profundo'], ['giant', 'Tapón gigante'],
+    ['golden', 'Punto dorado'], ['worm', 'Gusano'], ['hair', 'Vello encarnado'],
+  ];
+  const ACHIEVEMENTS = [
+    { id: 'first', name: 'Primera clienta', desc: 'Termina una partida', reward: 30, test: (sv) => sv.sessions >= 1 },
+    { id: 'ext50', name: 'Manos firmes', desc: 'Extrae 50 impurezas', reward: 60, test: (sv) => sv.stats.extracted >= 50 },
+    { id: 'ext250', name: 'Exprimidora profesional', desc: 'Extrae 250 impurezas', reward: 150, test: (sv) => sv.stats.extracted >= 250 },
+    { id: 'giant10', name: 'Cazadora de gigantes', desc: 'Saca 10 tapones gigantes', reward: 90, test: (sv) => (sv.collection.giant || 0) >= 10 },
+    { id: 'gold1', name: 'Oro puro', desc: 'Atrapa un punto dorado', reward: 50, test: (sv) => (sv.collection.golden || 0) >= 1 },
+    { id: 'gold10', name: 'Fiebre del oro', desc: 'Atrapa 10 puntos dorados', reward: 150, test: (sv) => (sv.collection.golden || 0) >= 10 },
+    { id: 'worm10', name: 'Domadora de gusanos', desc: 'Saca 10 gusanos', reward: 80, test: (sv) => (sv.collection.worm || 0) >= 10 },
+    { id: 's1', name: 'Nota perfecta', desc: 'Gana una medalla S', reward: 60, test: (sv) => (sv.stats.medals.s || 0) >= 1 },
+    { id: 's15', name: 'Leyenda de la clínica', desc: 'Gana 15 medallas S', reward: 200, test: (sv) => (sv.stats.medals.s || 0) >= 15 },
+    { id: 'combo8', name: 'En racha', desc: 'Logra un combo x8', reward: 70, test: (sv) => sv.stats.bestCombo >= 8 },
+    { id: 'day3', name: 'Clínica abierta', desc: 'Completa 3 días de clínica', reward: 80, test: (sv) => sv.clinic.bestDay >= 3 },
+    { id: 'day10', name: 'Clínica famosa', desc: 'Completa 10 días de clínica', reward: 250, test: (sv) => sv.clinic.bestDay >= 10 },
+    { id: 'star5', name: 'Cinco estrellas', desc: 'Deja a un cliente con 5 estrellas', reward: 50, test: (sv) => !!sv.ach._star5 },
+    { id: 'time', name: 'Contra el reloj', desc: 'Gana un contrarreloj', reward: 70, test: (sv) => !!sv.ach._time },
+    { id: 'precise', name: 'Pulso de cirujana', desc: 'Precisión sin irritar nada', reward: 70, test: (sv) => !!sv.ach._precise },
+    { id: 'boss', name: 'Mata jefes', desc: 'Vence al jefe de la semana', reward: 120, test: (sv) => !!sv.ach._boss },
+    { id: 'all100', name: 'Todo reluciente', desc: 'Deja 8 casos distintos al 100 %', reward: 200, test: (sv) => sv.scenes100.length >= 8 },
+    { id: 'collect', name: 'Coleccionista', desc: 'Completa la colección de impurezas', reward: 180, test: (sv) => COLLECTION.every(([k]) => (sv.collection[k] || 0) > 0) },
+  ];
+  function isoWeek(d = new Date()) {
+    const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+    const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
+    const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+    return `${t.getUTCFullYear()}-S${Math.ceil(((t - y0) / 86400000 + 1) / 7)}`;
+  }
+  function weeklyBoss() {
+    const wk = isoWeek();
+    if (save.weekly.week !== wk) { save.weekly = { week: wk, done: false }; persistSoon(); }
+    const rng = mulberry32(hashStr('boss-' + wk));
+    const pool = ['back', 'nose', 'toe', 'foot'].filter((id) => sceneUnlocked(id));
+    return { week: wk, caseId: pool[Math.floor(rng() * pool.length)] || 'nose' };
+  }
+  const coinMul = () => (S && S.time < (S.rushUntil || 0) ? 2 : 1);
+  function collect(k) { save.collection[k] = (save.collection[k] || 0) + 1; }
+  const sceneKey = () => (S.variant ? 'secret-' + S.variant : S.caseId);
+  function modeTag() {
+    if (S.mode === 'clinic') return `Día ${save.clinic.day} · Cliente ${save.clinic.idx + 1}/${save.clinic.queue.length} · `;
+    if (S.mode === 'boss') return 'Jefe semanal · ';
+    if (S.variant) return SECRETS[S.variant].name + ' · ';
+    if (S.mode !== 'normal') return MODES[S.mode].name + ' · ';
+    return '';
+  }
+
+  function setupMode(opts) {
+    S.mode = opts.mode || 'normal';
+    S.variant = opts.variant || null;
+    S.request = opts.request || null;
+    S.events = 0; S.nextEvent = rand(9, 16); S.ev = null;
+    if (S.mode === 'clinic') S.countK = Math.min(1.5, 1 + (save.clinic.day - 1) * 0.05);
+    if (S.mode === 'boss') { S.countK = 1.5; S.giantK = 3; S.forceWorms = 3; }
+    if (S.variant === 'ogre') { S.giantK = 2.5; S.forceWorms = 1; S.client = { name: 'Grumo', desc: 'ogro del pantano', width: 1.25, tip: 1.2, red: 0.4, oil: 0.9, pores: 1.3, plugs: 1.3, deep: 1.6, white: 0.6 }; }
+    if (S.variant === 'swamp') S.forceWorms = 4;
+    if (S.request && S.request.worms) S.forceWorms = Math.max(S.forceWorms || 0, S.kind === 'skin' ? 2 : 2);
+    if (S.mode === 'zen') { S.nextEvent = 1e9; }
+  }
+  function afterSetupMode() {
+    hideEventUI();
+    if (S.request && S.request.pattern && !S.pattern && (S.imps.length || S.dirt)) { setupPattern(); el.pattern.classList.remove('hidden'); el.pattern.textContent = patternLabel(); }
+    if (S.mode === 'time') {
+      const par = (S.kind === 'skin' ? S.imps.length * 3.2 + 30 + S.worms.length * 6 : 75 + save.level * 4 + S.worms.length * 8) * diff().par;
+      S.timeLimit = Math.round(clamp(par * 1.15, 50, 150));
+    }
+    S.par = (S.kind === 'skin' ? S.imps.length * 3.2 + 30 + S.worms.length * 6 : 75 + save.level * 4 + S.worms.length * 8) * diff().par;
+    if (S.request) setTimeout(() => { if (S && S.phase === 'play') toast('Pedido: ' + S.request.text); }, 700);
+    if (S.mode === 'boss') setTimeout(() => { if (S && S.phase === 'play') { toast('¡Jefe de la semana! Tapones gigantes y gusanos'); showCatMini('shock'); } }, 700);
+  }
+  function progressLabel(pct) {
+    if (S.mode === 'time' && S.timeLimit) { const t = Math.max(0, Math.ceil(S.timeLimit - S.time)); return `${pct} % · ${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; }
+    if (S.mode === 'precision') return `${pct} % · cuidado ${Math.max(0, Math.round((1 - S.irritation / 0.6) * 100))} %`;
+    return `Limpio ${pct} %`;
+  }
+
+  // --- Eventos sorpresa ---
+  function eventChip(text) { const c = $('#eventChip'); c.textContent = text; c.classList.remove('hidden'); }
+  function hideEventUI() { $('#eventChip').classList.add('hidden'); $('#completeBanner').classList.add('hidden'); }
+  function spawnGolden() {
+    for (let t = 0; t < 400; t++) {
+      const r = rand(14, 18), vx = rand(60, 940), vy = rand(60, 940);
+      if (!insideV(vx, vy) || !insideV(vx + r * 1.6, vy) || !insideV(vx - r * 1.6, vy) || !visibleV(vx, vy, 40)) continue;
+      if (S.imps.some((o) => o.state !== 'gone' && dist(vx, vy, o.vx, o.vy) < (r + o.r) * 2.2 + 10)) continue;
+      const p = { type: 'large', vx, vy, r, p: 0, press: 0, state: 'in', red: 0, closed: 0, angle: rand(0, TAU), wob: rand(0, TAU), order: 0, hair: false, gold: true, shape: Array.from({ length: 7 }, () => rand(0.85, 1.1)) };
+      S.imps.push(p); restampPlug(p);
+      for (let k = 0; k < 16; k++) S.particles.push({ kind: 'spark', x: toSX(vx) + rand(-20, 20) * U, y: toSY(vy) + rand(-20, 20) * U, vx: 0, vy: -10 * U, life: 1, max: 1, size: rand(3, 6) * U, noGrav: true });
+      return p;
+    }
+    return null;
+  }
+  function spawnWorm() {
+    for (let t = 0; t < 600; t++) {
+      const vx = rand(80, 920), vy = rand(80, 920);
+      if (!insideV(vx, vy) || !visibleV(vx, vy, 50)) continue;
+      if (S.worms.some((w) => dist(vx, vy, w.vx, w.vy) < 120) || S.imps.some((o) => o.state !== 'gone' && dist(vx, vy, o.vx, o.vy) < o.r * 2.5 + 45)) continue;
+      const col = S.caseId === 'back' || S.variant === 'ogre' ? ['#dfe08e', '#8c9140'] : ['#f0c4b2', '#a5705e'];
+      S.worms.push({ kind: 'worm', vx, vy, ang: rand(0, TAU), r: rand(9, 12), maxLen: rand(120, 160), peekLen: rand(30, 44), cur: 0, hidden: false, timer: 0.5, state: 'in', wob: rand(0, TAU), red: 0, tension: 0, over: 0, prevL: 0, col });
+      return true;
+    }
+    return false;
+  }
+  function startEvent() {
+    const opts = ['rush', 'impatient'];
+    if (S.kind === 'skin') opts.push('golden', 'golden');
+    if (S.kind === 'skin' || SCENES[S.caseId].skin) opts.push('worm');
+    const type = pickOne(opts);
+    S.events++;
+    AudioFX.chime(); haptic(15);
+    if (type === 'golden') {
+      const p = spawnGolden();
+      if (!p) return;
+      S.ev = { type, until: S.time + 12, p };
+      showCatMini('shock');
+    } else if (type === 'rush') {
+      S.rushUntil = S.time + 12; S.ev = { type, until: S.rushUntil };
+    } else if (type === 'impatient') {
+      S.ev = S.kind === 'skin'
+        ? { type, until: S.time + 15, base: S.extracted + S.wormsOut, need: Math.min(3, S.imps.filter((p) => p.state !== 'gone').length) }
+        : { type, until: S.time + 15, base: progress(), need: 0.15 };
+      if (S.kind === 'skin' && S.ev.need < 1) { S.ev = null; return; }
+    } else if (type === 'worm') {
+      if (!spawnWorm()) return;
+      S.ev = { type, until: S.time + 4 };
+      showCatMini('shock');
+    }
+  }
+  function tickEvent() {
+    const e = S.ev, left = Math.max(0, Math.ceil(e.until - S.time));
+    if (e.type === 'golden') {
+      if (e.p.state === 'gone') { S.ev = null; hideEventUI(); return; }
+      eventChip(`Punto dorado: sácalo antes de ${left} s`);
+      if (S.time >= e.until && e.p.state === 'in' && e.p.p < 0.3) {
+        S.imps.splice(S.imps.indexOf(e.p), 1); restampPlug(e.p);
+        toast('El punto dorado se escondió'); S.ev = null; hideEventUI();
+      } else if (S.time >= e.until + 6) { S.ev = null; hideEventUI(); }
+    } else if (e.type === 'rush') {
+      eventChip(`Monedas dobles · ${left} s`);
+      if (S.time >= e.until) { S.ev = null; hideEventUI(); }
+    } else if (e.type === 'impatient') {
+      const done = S.kind === 'skin' ? S.extracted + S.wormsOut - e.base : progress() - e.base;
+      const ok = S.kind === 'skin' ? done >= e.need : done >= e.need;
+      eventChip(S.kind === 'skin' ? `Cliente impaciente: saca ${Math.max(0, e.need - done)} más en ${left} s` : `Cliente impaciente: limpia ${Math.max(0, Math.ceil((e.need - done) * 100))} % más en ${left} s`);
+      if (ok) { S.coins += 40; toast('¡Cliente feliz! +40 monedas'); AudioFX.coin(); showCatMini('clap'); S.ev = null; hideEventUI(); }
+      else if (S.time >= e.until) { toast('El cliente se impacientó'); S.ev = null; hideEventUI(); }
+    } else if (e.type === 'worm') {
+      eventChip('¡Algo salió de la piel! Atrápalo con la pinza');
+      if (S.time >= e.until) { S.ev = null; hideEventUI(); }
+    }
+  }
+  function isComplete(pct) {
+    if (pct >= 100) return true;
+    if (S.kind === 'skin') return !S.imps.some((p) => p.state !== 'gone' && !p.gold) && wormsLeft() === 0 && S.residues.length === 0 && !S.strip;
+    return S.mainDone && wormsLeft() === 0;
+  }
+  function completeSession(text, sub) {
+    if (S.phase !== 'play') return;
+    S.phase = 'complete';
+    S.target = S.grab = S.rgrab = S.wgrab = null; P.down = false;
+    AudioFX.silence(); AudioFX.chime(); haptic([20, 40, 20]);
+    $('#eventChip').classList.add('hidden');
+    const b = $('#completeBanner');
+    b.innerHTML = `<b>${text}</b>${sub ? `<span>${sub}</span>` : ''}`;
+    b.classList.remove('hidden');
+    for (let k = 0; k < 60; k++) { const a = rand(0, TAU), sp = rand(80, 260) * U; S.particles.push({ kind: 'spark', x: W / 2, y: H * 0.42, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: rand(0.8, 1.4), max: 1.4, size: rand(3, 7) * U, noGrav: true }); }
+    setTimeout(() => { if (S && S.phase === 'complete') finishSession(); }, 1500);
+  }
+  function varietyTick(dt, pct) {
+    if (S.phase !== 'play') return;
+    if (S.mode === 'time' && S.timeLimit && S.time >= S.timeLimit) { S.timeUp = true; completeSession('¡Tiempo!', `Llegaste al ${pct} %`); return; }
+    if (S.mode === 'precision' && S.irritation >= 0.6) { S.failed = true; completeSession('Zona irritada', 'Precisión perdida: ve con más suavidad'); return; }
+    if (isComplete(pct)) { completeSession('¡Completo!', S.mode === 'time' ? `Con ${fmtTime(S.timeLimit - S.time)} de sobra` : 'Quedó impecable'); return; }
+    if (S.ev) tickEvent();
+    else if (S.time >= S.nextEvent && S.events < 2 && pct < 85) { startEvent(); S.nextEvent = S.time + rand(14, 24); }
+  }
+
+  // --- Resultado según el modo ---
+  function modeResult(score, medal, completion, irr) {
+    const out = { bonus: 0, rows: [], extra: '', again: '', title: '', cat: null };
+    const r = { time: S.time, par: S.par || 60, irr, completion, combo: S.bestCombo, wormsAll: S.wormsOut >= S.worms.length, snaps: S.wormSnaps || 0, patternOk: !!S.pattern && S.patternErrors <= 1 && (S.kind === 'skin' ? S.nextOrder > S.pattern.N : S.mainDone) };
+    if (S.mode === 'clinic') {
+      const c = save.clinic;
+      let stars = score >= 95 ? 5 : score >= 85 ? 4 : score >= 70 ? 3 : score >= 50 ? 2 : 1;
+      let reqOk = null;
+      if (S.request) { reqOk = !!S.request.ok(r); stars = clamp(stars + (reqOk ? 1 : -1), 1, 5); }
+      const tip = stars * 12 + c.day * 3;
+      out.bonus = tip;
+      if (stars === 5) save.ach._star5 = 1;
+      c.results.push(stars);
+      out.rows.push(['Cliente', '★'.repeat(stars) + '☆'.repeat(5 - stars)]);
+      if (S.request) out.rows.push(['Pedido', reqOk ? 'Cumplido' : 'No cumplido']);
+      out.rows.push(['Propina', `+${tip}`]);
+      c.idx++;
+      if (c.idx >= c.queue.length) {
+        const total = c.results.reduce((a, b) => a + b, 0), avg = total / c.results.length;
+        const dayBonus = Math.round(avg * 20 + c.day * 10);
+        out.bonus += dayBonus;
+        c.rep += total;
+        c.bestDay = Math.max(c.bestDay, c.day);
+        out.title = `Día ${c.day} completado`;
+        out.extra = `Promedio ${avg.toFixed(1)} estrellas. Bono del día +${dayBonus}. Reputación de la clínica: ${c.rep}.`;
+        out.rows.push(['Bono del día', `+${dayBonus}`]);
+        c.day++; c.idx = 0; c.queue = []; c.results = [];
+        out.again = `Empezar día ${c.day}`;
+        out.cat = ['crown', `Día completado: ${avg.toFixed(1)} estrellas`];
+      } else {
+        out.title = `${'★'.repeat(stars)} Cliente ${c.idx} de ${c.queue.length}`;
+        out.again = 'Siguiente cliente';
+      }
+    } else if (S.mode === 'time') {
+      const won = !S.timeUp;
+      if (won) { out.bonus = 40; save.ach._time = 1; }
+      out.rows.push(['Contrarreloj', won ? `Ganado con ${fmtTime(Math.max(0, S.timeLimit - S.time))} de sobra` : 'Se acabó el tiempo']);
+      out.again = 'Otro contrarreloj';
+    } else if (S.mode === 'precision') {
+      out.rows.push(['Precisión', S.failed ? 'Perdida' : `${Math.round((1 - irr / 0.6) * 100)} % de cuidado`]);
+      if (!S.failed && irr < 0.03 && completion > 0.95) { save.ach._precise = 1; out.bonus = 50; }
+      out.again = 'Otra de precisión';
+    } else if (S.mode === 'zen') {
+      out.title = 'Sesión zen terminada';
+      out.again = 'Otra sesión zen';
+    } else if (S.mode === 'boss') {
+      const won = score >= 70;
+      if (won && !save.weekly.done) { save.weekly.done = true; out.bonus = 300; out.extra = '¡Venciste al jefe de la semana! +300 monedas.'; }
+      if (won) save.ach._boss = 1;
+      out.rows.push(['Jefe semanal', won ? 'Vencido' : 'Necesitas 70 puntos']);
+      out.again = won ? 'Jugar libre' : 'Reintentar jefe';
+    }
+    return out;
+  }
+  function checkAchievements() {
+    const q = [];
+    ACHIEVEMENTS.forEach((a) => {
+      if (save.ach[a.id] || !a.test(save)) return;
+      save.ach[a.id] = localDate();
+      save.coins += a.reward;
+      q.push(['crown', `Logro: ${a.name} (+${a.reward})`]);
+    });
+    Object.keys(SECRETS).forEach((k) => {
+      if (save.ach['secret-' + k] || !SECRETS[k].need(save)) return;
+      save.ach['secret-' + k] = localDate();
+      q.push(['shock', `Caso secreto desbloqueado: ${SECRETS[k].name}`]);
+    });
+    if (q.length) { persist(); refreshHUD(true); }
+    return q;
+  }
+
+  // --- Clínica por días ---
+  function buildClinicDay() {
+    const c = save.clinic;
+    const n = 3 + Math.min(2, Math.floor((c.day - 1) / 3));
+    const rng = mulberry32(hashStr('clinic-' + c.day + '-' + c.rep));
+    const pool = SCENE_ORDER.filter((id) => sceneUnlocked(id));
+    c.queue = []; c.results = []; c.idx = 0;
+    for (let i = 0; i < n; i++) {
+      const caseId = pool[Math.floor(rng() * pool.length)];
+      const reqs = CLINIC_REQUESTS.filter((q) => (!q.skin || SCENES[caseId].kind === 'skin') && (!q.minLevel || save.level >= q.minLevel) && (!q.worms || caseId !== 'pan' && caseId !== 'sneaker'));
+      const req = rng() < 0.75 ? reqs[Math.floor(rng() * reqs.length)].id : null;
+      c.queue.push({ caseId, req });
+    }
+    persist();
+  }
+  function startClinic() {
+    const c = save.clinic;
+    if (!c.queue || !c.queue.length || c.idx >= c.queue.length) buildClinicDay();
+    const it = c.queue[c.idx];
+    newSession(it.caseId, { mode: 'clinic', request: it.req ? CLINIC_REQUESTS.find((q) => q.id === it.req) : null });
+  }
+  function startMode(mode, caseId) {
+    save.mode = mode; persistSoon();
+    if (mode === 'boss') { const b = weeklyBoss(); newSession(b.caseId, { mode: 'boss' }); return; }
+    newSession(caseId, { mode });
+  }
+  function playAgain() {
+    if (!S) { newSession(); return; }
+    if (S.mode === 'clinic') { startClinic(); return; }
+    if (S.mode === 'boss') { if (save.weekly.done) newSession(undefined, { mode: 'normal' }); else startMode('boss'); return; }
+    newSession(Math.random() < 0.4 ? S.caseId : undefined, { mode: S.mode, variant: S.variant && Math.random() < 0.5 ? S.variant : null });
+  }
+  function clinicLabel() {
+    const c = save.clinic;
+    const started = c.queue && c.queue.length && c.idx > 0 && c.idx < c.queue.length;
+    return started ? `Clínica · Día ${c.day} (${c.idx}/${c.queue.length})` : `Clínica · Día ${c.day}`;
+  }
+
+  // --- Colección y logros ---
+  let collTab = 'items';
+  function renderCollection() {
+    document.querySelectorAll('#collTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === collTab));
+    const box = $('#collList');
+    if (collTab === 'items') {
+      const got = COLLECTION.filter(([k]) => save.collection[k]).length;
+      $('#collSub').textContent = `${got} de ${COLLECTION.length} impurezas encontradas · ${save.scenes100.length} casos al 100 %`;
+      let h = '<div class="coll-grid">' + COLLECTION.map(([k, name]) => {
+        const n = save.collection[k] || 0;
+        return `<div class="coll-item ${n ? '' : 'locked'}"><span class="coll-ico coll-${k}"></span><b>${n ? name : '???'}</b><small>${n ? 'x' + n : 'Sin descubrir'}</small></div>`;
+      }).join('') + '</div>';
+      h += '<h3 class="coll-h">Casos secretos</h3><div class="coll-grid">' + Object.entries(SECRETS).map(([k, sc]) => {
+        const open = !!save.ach['secret-' + k];
+        return `<button type="button" class="coll-item secret ${open ? '' : 'locked'}" data-secret="${k}" ${open ? '' : 'disabled'}><b>${open ? sc.name : '???'}</b><small>${open ? 'Toca para jugar' : sc.hint}</small></button>`;
+      }).join('') + '</div>';
+      box.innerHTML = h;
+      box.querySelectorAll('[data-secret]').forEach((b) => b.addEventListener('click', () => { AudioFX.unlock(); AudioFX.click(); const k = b.dataset.secret; newSession(SECRETS[k].base, { mode: 'normal', variant: k }); }));
+    } else {
+      const got = ACHIEVEMENTS.filter((a) => save.ach[a.id]).length;
+      $('#collSub').textContent = `${got} de ${ACHIEVEMENTS.length} logros`;
+      box.innerHTML = '<div class="ach-list">' + ACHIEVEMENTS.map((a) => `<div class="ach ${save.ach[a.id] ? 'done' : ''}"><div><b>${a.name}</b><small>${a.desc}</small></div><span>${save.ach[a.id] ? 'Logrado' : '+' + a.reward}</span></div>`).join('') + '</div>';
+    }
+  }
+  document.querySelectorAll('#collTabs button').forEach((b) => b.addEventListener('click', () => { collTab = b.dataset.tab; AudioFX.click(); renderCollection(); }));
+
+  // --- Selector de modos (pantalla de casos) ---
+  function renderModeBar() {
+    const bar = $('#modeBar');
+    const b = weeklyBoss();
+    const cur = save.mode && MODES[save.mode] ? save.mode : 'normal';
+    bar.innerHTML = Object.entries(MODES).map(([id, m]) => `<button type="button" class="mode-pill ${id === cur ? 'active' : ''}" data-mode="${id}"><b>${m.name}</b><small>${m.desc}</small></button>`).join('') +
+      `<button type="button" class="mode-pill boss" data-boss="1"><b>Jefe semanal</b><small>${save.weekly.done ? 'Vencido esta semana' : SCENES[b.caseId].name + ' · +300 monedas'}</small></button>`;
+    bar.querySelectorAll('[data-mode]').forEach((x) => x.addEventListener('click', () => { save.mode = x.dataset.mode; persistSoon(); AudioFX.click(); renderModeBar(); }));
+    bar.querySelector('[data-boss]').addEventListener('click', () => { AudioFX.unlock(); AudioFX.click(); startMode('boss'); });
   }
 
   ensureDaily();

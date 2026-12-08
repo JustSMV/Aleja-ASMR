@@ -488,3 +488,40 @@ body.in-game .topbar { display: none; }
   .hud-btn { height: 34px; padding: 0 10px; font-size: 12.5px; }
   .hud-prog { padding: 5px 8px; }
 }
+
+/* ---------- v5: eventos, completado, modos, colección ---------- */
+.event-chip { position: absolute; left: 50%; top: 52px; transform: translateX(-50%); z-index: 5; max-width: calc(100% - 20px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  background: linear-gradient(135deg, #f3c64a, #e08b3c); color: #3a2208; font-weight: 800; font-size: 13px; padding: 8px 14px; border-radius: 999px; box-shadow: 0 6px 18px rgba(0,0,0,0.25); pointer-events: none; animation: popIn 0.35s cubic-bezier(.2,1.4,.4,1); }
+.complete-banner { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); z-index: 8; display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none;
+  background: rgba(255,255,255,0.94); color: #2b2522; padding: 18px 28px; border-radius: 22px; box-shadow: 0 16px 40px rgba(0,0,0,0.3); animation: popIn 0.45s cubic-bezier(.2,1.4,.4,1); text-align: center; }
+.complete-banner b { font-size: 30px; letter-spacing: -0.02em; color: var(--accent); }
+.complete-banner span { font-size: 14px; color: #6b5f58; font-weight: 600; }
+.mode-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.mode-pill { appearance: none; -webkit-appearance: none; border: 0; cursor: pointer; text-align: left; padding: 10px 12px; border-radius: 14px; background: var(--card); color: var(--ink); display: flex; flex-direction: column; gap: 3px; box-shadow: var(--shadow); font-family: var(--font); }
+.mode-pill b { font-size: 14px; }
+.mode-pill small { font-size: 11px; color: var(--muted); line-height: 1.25; }
+.mode-pill.active { background: var(--ink); color: var(--card-solid); }
+.mode-pill.active small { color: rgba(255,255,255,0.75); }
+.mode-pill.boss { background: linear-gradient(135deg, #5b3a9e, #8a4fd6); color: #fff; }
+.mode-pill.boss small { color: rgba(255,255,255,0.8); }
+.coll-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; }
+.coll-item { appearance: none; -webkit-appearance: none; border: 0; font-family: var(--font); color: var(--ink); background: var(--card); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; box-shadow: var(--shadow); }
+.coll-item small { font-size: 11px; color: var(--muted); }
+.coll-item.locked { opacity: 0.55; }
+.coll-item.secret:not(.locked) { cursor: pointer; background: linear-gradient(135deg, #e6f4d8, #c9e3b0); }
+.coll-ico { width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #8a7260, #2a1d15 70%); box-shadow: inset 0 -2px 4px rgba(0,0,0,0.4); }
+.coll-item.locked .coll-ico { background: #cfc7c2; box-shadow: none; }
+.coll-white { background: radial-gradient(circle at 35% 35%, #fffdf0, #e6c88a 70%); }
+.coll-deep { background: radial-gradient(circle at 35% 35%, #efe0b6, #8c6b3a 70%); }
+.coll-giant { width: 42px; height: 42px; background: radial-gradient(circle at 35% 35%, #efe0b6, #6a4f2a 70%); }
+.coll-golden { background: radial-gradient(circle at 35% 35%, #fff6c8, #f0bf3a 55%, #a4740f); box-shadow: 0 0 12px rgba(240,191,58,0.7); }
+.coll-worm { border-radius: 18px; width: 46px; height: 16px; margin: 9px 0; background: linear-gradient(90deg, #f0c4b2, #a5705e); }
+.coll-hair { border-radius: 2px; width: 40px; height: 4px; margin: 15px 0; transform: rotate(-20deg); background: #1a120d; }
+.coll-h { font-size: 14px; color: var(--muted); margin: 14px 2px 8px; text-transform: uppercase; letter-spacing: 0.06em; }
+.ach-list { display: flex; flex-direction: column; gap: 6px; }
+.ach { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); }
+.ach div { display: flex; flex-direction: column; gap: 2px; }
+.ach small { font-size: 12px; color: var(--muted); }
+.ach span { font-size: 12px; font-weight: 800; color: var(--accent); white-space: nowrap; }
+.ach.done { background: var(--accent-soft); }
+.menu-grid .menu-btn:last-child:nth-child(odd) { grid-column: auto; }
