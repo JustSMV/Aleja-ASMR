@@ -1,11 +1,13 @@
 # Aleja ASMR
 
-Clínica ASMR de limpieza extrema para el navegador: extracciones en nariz y mejilla, manos y uñas, pies y objetos súper sucios. Es un sitio 100 % estático (HTML, CSS y JavaScript) sin dependencias ni comando de build, optimizado para iPhone (Safari táctil) y MacBook (trackpad o ratón).
+Clínica ASMR de limpieza extrema para el navegador: extracciones en nariz y mejilla, manos y uñas, pies, objetos súper sucios y casos raros con gusanos (espalda de ogro, dedo infestado, ojo monstruoso). Es un sitio 100 % estático (HTML, CSS y JavaScript) sin dependencias ni comando de build, optimizado para iPhone (Safari táctil) y MacBook (trackpad o ratón).
 
 ## Estructura
 
 ```
 index.html          Página principal
+admin.html          Buzón privado para leer las ideas y comentarios (requiere clave)
+api/feedback.js     Función de Vercel que guarda los comentarios (Upstash Redis)
 styles.css          Estilos y temas
 game.js             Motor del juego (Canvas, Pointer Events, Web Audio, localStorage)
 assets/brand/       Logo bordado e íconos (favicon y pantalla de inicio del iPhone)
@@ -29,7 +31,29 @@ Cada partida genera una escena distinta y pasa por tres fases:
 - **Cepillo**: enjabona, quita polvo y mugre; con espuma también quita manchas.
 - **Calma**: reduce el enrojecimiento y da brillo final.
 
-Los casos se desbloquean por nivel: Nariz, Mejilla y Manos (nivel 1), Pies (2), Zapatilla (3) y Sartén (4).
+- **Pinza con gusanos**: agarra la cabeza del gusano y tira **despacio**. El anillo cambia de verde a rojo según la tensión; si tiras muy rápido, se rompe y vuelve a esconderse.
+
+Casos y desbloqueo (por nivel o comprándolos con monedas):
+
+| Caso | Nivel | Precio |
+|---|---|---|
+| Nariz, Mejilla, Manos | 1 | gratis |
+| Pies | 2 | 150 |
+| Zapatilla, Espalda de ogro | 3 | 250 / 300 |
+| Sartén, Dedo infestado | 4 | 350 / 400 |
+| Ojo monstruoso | 5 | 500 |
+
+En dificultad Normal o superior, cualquier caso puede convertirse en un **caso raro** con gusanos escondidos.
+
+### Dificultad
+
+Fácil (x0.75 monedas), Normal (x1), Difícil (x1.4, desde el nivel 2) y Extremo (x2, desde el nivel 5 o por 400 monedas). Sube la cantidad de impurezas y suciedad, el tiempo de extracción, el castigo por maltratar la zona, la frecuencia de retos y gusanos y la sensibilidad al tirar de ellos.
+
+### En qué se usan las monedas
+
+- **Potenciadores** de un solo uso: Lupa (resalta lo que falta), Guantes suaves (sin irritación ni gusanos rotos durante 15 s), Vapor turbo (salta la preparación) e Imán (+50 % de monedas).
+- **Casos nuevos** antes de llegar a su nivel y la dificultad **Extremo**.
+- **Apariencias** de los 5 utensilios, **temas** y **mejoras** permanentes.
 
 ### Retos de patrón
 
@@ -47,7 +71,7 @@ Tres misiones nuevas cada día, generadas con la fecha local (`YYYY-MM-DD`) como
 
 1. Abre la URL de Vercel en Safari.
 2. Para pantalla completa: Compartir, luego "Agregar a pantalla de inicio". Usará el logo bordado como ícono.
-3. Toca la pantalla una vez para activar el sonido. Si no se oye, desactiva el interruptor de silencio del iPhone (Safari silencia Web Audio en modo silencio).
+3. El sonido se activa con el primer toque. En iOS 17 o superior suena aunque el interruptor de silencio esté activo; en versiones anteriores, desactívalo. Revisa también que el volumen del juego (arriba a la derecha) no esté en cero.
 4. La vibración solo funciona en navegadores que la soportan (Android). Safari en iPhone no permite vibrar desde la web.
 
 ## Abrir en MacBook
@@ -78,6 +102,19 @@ El juego busca primero `./assets/cats/cat1.gif` a `cat8.gif` (también acepta `.
 | `cat8` | Nivel S (corona) |
 
 Usa archivos cuadrados de menos de 2 MB. Súbelos a `assets/cats/` en GitHub y Vercel los publicará en el siguiente despliegue. Usa solo GIF propios o con licencia que permita su uso.
+
+## Buzón de ideas y comentarios
+
+En el inicio hay un botón **Ideas y comentarios**: quien juega elige una categoría (idea nueva, caso que quiere, algo falla, le encanta), puntúa con corazones y escribe su mensaje. Si no hay conexión o el buzón no está configurado, el mensaje queda guardado en el dispositivo y se reenvía solo más tarde.
+
+Para leerlos tú como administrador:
+
+1. En Vercel, abre el proyecto y entra a **Storage > Create Database > Upstash for Redis** (plan gratis). Conéctalo al proyecto: Vercel agrega solas las variables `KV_REST_API_URL` y `KV_REST_API_TOKEN`.
+2. En **Settings > Environment Variables**, crea `ADMIN_KEY` con una clave que solo tú sepas.
+3. En **Deployments**, vuelve a desplegar el último despliegue (Redeploy) para que tome las variables.
+4. Abre `https://TU-SITIO.vercel.app/admin.html`, escribe la clave y verás todos los mensajes, con filtros por categoría y opción de borrar.
+
+El buzón guarda los últimos 500 mensajes y limita los envíos a uno cada 15 segundos por conexión.
 
 ## Subir a GitHub y desplegar en Vercel
 

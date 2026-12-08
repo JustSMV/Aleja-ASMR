@@ -40,10 +40,14 @@
       <section id="screenHome" class="screen active">
         <div class="card home-card">
           <h1 class="hero-logo"><span class="sr-only">Aleja ASMR</span></h1>
-          <p class="tagline">Clínica ASMR de limpieza extrema</p>
+          <p class="tagline">Clínica ASMR de limpieza extrema y casos raros</p>
           <div class="level-box">
             <div class="level-row"><b id="homeLevel">Nivel 1</b><span id="homeXp">0 / 60 XP</span></div>
             <div class="progress"><div id="homeXpBar"></div></div>
+          </div>
+          <div class="diff-box">
+            <span class="diff-label">Dificultad</span>
+            <div id="diffRow" class="seg"></div>
           </div>
           <button id="btnPlay" class="btn primary big">Partida aleatoria</button>
           <button id="btnModes" class="btn big">Elegir caso</button>
@@ -53,6 +57,7 @@
             <button id="btnRecords" class="btn menu-btn">Récords</button>
             <button id="btnShop" class="btn menu-btn">Tienda</button>
             <button id="btnStyle" class="btn menu-btn">Estilo</button>
+            <button id="btnFeedback" class="btn menu-btn">Ideas y comentarios</button>
           </div>
           <p class="fineprint">Tu progreso se guarda automáticamente en este dispositivo.</p>
         </div>
@@ -78,6 +83,7 @@
           <div id="caseChip" class="chip-label case-chip"></div>
           <div id="patternBanner" class="chip-label pattern-banner hidden"></div>
           <div id="combo" class="combo"></div>
+          <div id="boostBar" class="boost-bar"></div>
           <div id="catMini" class="cat-mini" aria-hidden="true"><div class="cat-mini-media"></div><span class="cat-mini-text"></span></div>
           <div id="toast" class="toast" role="status" aria-live="polite"></div>
         </div>
@@ -105,11 +111,26 @@
         <div id="recordList" class="record-list"></div>
       </section>
 
+      <!-- IDEAS Y COMENTARIOS -->
+      <section id="screenFeedback" class="screen panel">
+        <div class="panel-head"><h2>Ideas y comentarios</h2><p class="panel-sub">Cuéntanos qué te gustaría: casos nuevos, utensilios, gatos o algo que no funciona. Todo se lee.</p></div>
+        <div class="card fb-card">
+          <div id="fbCats" class="chips"></div>
+          <div class="fb-row"><span class="panel-sub">¿Cuánto te gusta el juego?</span><div id="fbRating" class="fb-rating"></div></div>
+          <textarea id="fbText" maxlength="1200" rows="5" placeholder="Escribe aquí tu idea o comentario..."></textarea>
+          <input id="fbName" maxlength="40" placeholder="Tu nombre (opcional)" autocomplete="nickname">
+          <button id="fbSend" class="btn primary big" type="button">Enviar</button>
+          <p id="fbStatus" class="fb-status" role="status"></p>
+        </div>
+        <div id="fbHistory" class="fb-history"></div>
+      </section>
+
       <!-- TIENDA -->
       <section id="screenShop" class="screen panel">
         <div class="panel-head">
           <h2>Tienda</h2>
           <div class="tabs" id="shopTabs">
+            <button data-tab="boost">Potenciadores</button>
             <button data-tab="tools" class="active">Utensilios</button>
             <button data-tab="bg">Temas</button>
             <button data-tab="up">Mejoras</button>
