@@ -18,32 +18,25 @@ Todas las rutas son relativas (`./...`), así que funciona en la raíz del domin
 
 ## Cómo se juega
 
-Cada partida genera una escena distinta y pasa por tres fases:
+Primer plano realista: cada caso es un mapa de relieve iluminado píxel a píxel (poros, brillo de grasa, sombras y translucidez de la piel). No hay fases obligatorias: eliges el utensilio que quieras y el contador **Limpio %** sube a medida que avanzas. Cuando quieras, toca **Terminar**.
 
-| Caso | 1. Preparar | 2. Trabajo a fondo | 3. Terminar |
-|---|---|---|---|
-| Nariz y mejilla | Cepillo con limpiador | Lazo extractor y pinza | Gel calmante |
-| Manos, pies, zapatilla, sartén | Cepillo con espuma | Raspador y cepillo | Crema o pulidor hasta brillar |
+**Nariz y espalda de ogro (7 utensilios):**
 
-- **Lazo**: mantén presionado sobre un punto negro, comedón, punto blanco o tapón. La piel se eleva y la impureza sale poco a poco.
-- **Pinza**: los tapones sebáceos profundos quedan expuestos; agárralos y tira sin soltar.
-- **Raspador**: retira costras, callos, barro seco y quemado. Raspar zonas limpias irrita la piel o raya la superficie.
-- **Cepillo**: enjabona, quita polvo y mugre; con espuma también quita manchas.
-- **Calma**: reduce el enrojecimiento y da brillo final.
+1. **Toalla tibia**: ablanda los tapones y la piel queda húmeda.
+2. **Extractor**: mantén presionado sobre un punto; la piel se eleva y el tapón sale poco a poco.
+3. **Succionador**: aspira todo lo que está debajo (Débil, Normal o Fuerte; el fuerte enrojece más).
+4. **Pinza**: termina los tapones profundos que asoman, saca vellos y gusanos tirando despacio.
+5. **Tira de poros**: colócala, espera a que se seque y despégala desde un extremo; al final ves todo lo que arrancó.
+6. **Toallita**: limpia el sebo que quedó sobre la piel y la grasa.
+7. **Algodón frío**: calma la rojez y cierra los poros.
 
-- **Pinza con gusanos**: agarra la cabeza del gusano y tira **despacio**. El anillo cambia de verde a rojo según la tensión; si tiras muy rápido, se rompe y vuelve a esconderse.
+Al terminar hay un **cuidado final** opcional (loción y mascarilla) y una foto de **antes y después**.
 
-Casos y desbloqueo (por nivel o comprándolos con monedas):
+**Manos, pies, dedo, zapatilla, sartén y ojo:** agua tibia o gotas, cepillo, raspador, pinza (si hay gusanos), toallita y crema o pulidor.
 
-| Caso | Nivel | Precio |
-|---|---|---|
-| Nariz, Mejilla, Manos | 1 | gratis |
-| Pies | 2 | 150 |
-| Zapatilla, Espalda de ogro | 3 | 250 / 300 |
-| Sartén, Dedo infestado | 4 | 350 / 400 |
-| Ojo monstruoso | 5 | 500 |
+**Cámara:** pellizca con dos dedos para acercar y mover (en MacBook, pellizca el trackpad o usa la rueda). **Luz** cambia la dirección de la luz y **Centrar** vuelve a la vista inicial.
 
-En dificultad Normal o superior, cualquier caso puede convertirse en un **caso raro** con gusanos escondidos.
+**Ajustes:** deslizadores de realismo, tamaño y color de los puntos, sebo, poros, rojez, brillo, dureza, largo, profundidad, tapones gigantes y vellos; calidad de imagen (usa **Ligera** si va lento), posición del utensilio (encima o bajo el dedo) y vibración.
 
 ### Dificultad
 
@@ -76,11 +69,11 @@ Tres misiones nuevas cada día, generadas con la fecha local (`YYYY-MM-DD`) como
 
 ## Abrir en MacBook
 
-Abre la URL en Safari, Chrome o Firefox. Atajos: `1` / `2` cambian de utensilio, `Enter` pasa de fase, `M` silencia y `Esc` cierra la reacción del gato.
+Abre la URL en Safari, Chrome o Firefox. Atajos: números `1` a `7` cambian de utensilio, `Enter` termina, `L` cambia la luz, `+` / `-` acercan, `0` centra, `M` silencia y `Esc` cierra la reacción del gato.
 
 ## Guardado local
 
-Todo se guarda automáticamente en `localStorage` con la clave `aleja-asmr:v2`: monedas, nivel, XP, utensilios y temas comprados, mejoras, personalización, álbum de gatos, misiones diarias, récords y volumen. Si existía progreso de la versión anterior (`alejas-game:v1`), se migra solo.
+Todo se guarda automáticamente en `localStorage` con la clave `aleja-asmr:v2`: monedas, nivel, XP, utensilios y temas comprados, mejoras, ajustes, personalización, álbum (12 fotos de antes y después y gatos), misiones diarias, récords y volumen. Si existía progreso de la versión anterior (`alejas-game:v1`), se migra solo.
 
 - Es por dispositivo y navegador: el progreso del iPhone no se sincroniza con el MacBook.
 - En navegación privada o al borrar los datos del sitio, el progreso se pierde.

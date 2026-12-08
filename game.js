@@ -35,7 +35,7 @@
   }
   function hexToRgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
   function hexA(hex, a) { const [r, g, b] = hexToRgb(hex); return `rgba(${r},${g},${b},${a})`; }
-  function haptic(ms = 10) { if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (_) { /* sin soporte */ } } }
+  function haptic(ms = 10) { if (typeof save !== 'undefined' && save.settings && save.settings.vibration === false) return; if (navigator.vibrate) { try { navigator.vibrate(ms); } catch (_) { /* sin soporte */ } } }
   function localDate(d = new Date()) {
     const p = (n) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
@@ -56,12 +56,13 @@
   // Catálogo
   // ===========================================================================
   const SKIN_TONES = [
-    { id: 'tone-1', name: 'Porcelana', base: '#f7e1d3', deep: '#e6c0aa', pore: '#c49a84', line: '#b98b74' },
-    { id: 'tone-2', name: 'Miel', base: '#efc9a6', deep: '#d9a47c', pore: '#b0805c', line: '#a8714c' },
-    { id: 'tone-3', name: 'Canela', base: '#d4a07a', deep: '#b9835c', pore: '#8f5f41', line: '#86563a' },
-    { id: 'tone-4', name: 'Cacao', base: '#a8734f', deep: '#8b5a3a', pore: '#664027', line: '#5a3820' },
-    { id: 'tone-5', name: 'Ébano', base: '#7c5137', deep: '#5f3c27', pore: '#44291a', line: '#3a2215' },
+    { id: 'tone-1', name: 'Porcelana', base: '#f3d9c8', deep: '#e2b9a2', pore: '#b8907a', line: '#b98b74' },
+    { id: 'tone-2', name: 'Miel', base: '#e9c19f', deep: '#d39e78', pore: '#a67756', line: '#a8714c' },
+    { id: 'tone-3', name: 'Canela', base: '#cf9a74', deep: '#b47e58', pore: '#8a5b3e', line: '#86563a' },
+    { id: 'tone-4', name: 'Cacao', base: '#a26f4c', deep: '#865638', pore: '#613d25', line: '#5a3820' },
+    { id: 'tone-5', name: 'Ébano', base: '#795036', deep: '#5c3b26', pore: '#422819', line: '#3a2215' },
   ];
+  const OGRE_TONE = { id: 'ogre', name: 'Ogro', base: '#a3c47f', deep: '#749c56', pore: '#4f7338', line: '#3f5e2b' };
 
   const THEMES = [
     { id: 'bg-mint', name: 'Menta', a: '#e3f4ee', b: '#bfe3d6', towel: '#cfeee3', price: 0 },
@@ -98,88 +99,96 @@
       { id: 'ca-gold', name: 'Oro 24k', gel: '#f1d78a', price: 300 },
     ],
   };
-  const TOOL_SLOT_NAMES = { loop: 'Lazos extractores', tweezer: 'Pinzas de precisión', brush: 'Cepillos', scraper: 'Raspadores', calm: 'Aplicadores' };
+  const TOOL_SLOT_NAMES = { loop: 'Extractores', tweezer: 'Pinzas de precisión', brush: 'Cepillos', scraper: 'Raspadores', calm: 'Cremas y geles' };
 
   const UPGRADES = [
-    { id: 'loop', name: 'Lazo de precisión', desc: 'Extrae un 12 % más rápido por nivel.', base: 120, max: 5 },
+    { id: 'loop', name: 'Extractor de precisión', desc: 'Empuja los tapones un 12 % más rápido por nivel.', base: 120, max: 5 },
     { id: 'tweezer', name: 'Pinza firme', desc: 'Necesita un 10 % menos de tirón por nivel.', base: 120, max: 5 },
-    { id: 'brush', name: 'Cepillo turbo', desc: 'Limpia y enjabona un 15 % más rápido por nivel.', base: 100, max: 5 },
-    { id: 'scraper', name: 'Raspador afilado', desc: 'Retira costras un 15 % más rápido por nivel.', base: 110, max: 5 },
-    { id: 'calm', name: 'Fórmula premium', desc: 'Calma y da brillo un 15 % más rápido por nivel.', base: 100, max: 5 },
+    { id: 'brush', name: 'Cepillo y toalla turbo', desc: 'Ablanda y limpia un 15 % más rápido por nivel.', base: 100, max: 5 },
+    { id: 'scraper', name: 'Raspador y succionador', desc: 'Retira costras y succiona un 15 % más rápido por nivel.', base: 110, max: 5 },
+    { id: 'calm', name: 'Fórmula premium', desc: 'Calma, limpia y da brillo un 15 % más rápido por nivel.', base: 100, max: 5 },
   ];
   const upgradeCost = (u, lvl) => Math.round(u.base * Math.pow(1.6, lvl));
 
-  // Impurezas de piel (radio en unidades virtuales 0..1000)
+  // Tapones (radio en unidades virtuales 0..1000; work = segundos base; len = largo del sebo)
   const TYPES = {
-    small: { name: 'Punto negro', r: [14, 19], work: 0.8, coins: 4 },
-    large: { name: 'Comedón', r: [24, 30], work: 2.0, coins: 10 },
-    white: { name: 'Punto blanco', r: [18, 23], work: 1.3, coins: 7 },
-    plug: { name: 'Tapón sebáceo', r: [25, 31], work: 1.8, coins: 16, pull: 70 },
+    small: { name: 'Punto negro', r: [10, 14], work: 0.9, coins: 4, len: 0.9 },
+    large: { name: 'Comedón', r: [15, 20], work: 1.7, coins: 9, len: 1.8 },
+    white: { name: 'Punto blanco', r: [12, 16], work: 1.2, coins: 6, len: 0.5 },
+    deep: { name: 'Tapón profundo', r: [15, 20], work: 2.2, coins: 14, len: 2.4, deep: true },
+    giant: { name: 'Tapón gigante', r: [26, 32], work: 3.4, coins: 30, len: 3.6, deep: true },
   };
 
   const SCENES = {
-    nose: { name: 'Nariz', engine: 'skin', unlock: 1, desc: 'Puntos negros, comedones y tapones', bg: 'skin' },
-    cheek: { name: 'Mejilla', engine: 'skin', unlock: 1, desc: 'Poros obstruidos y puntos blancos', bg: 'skin' },
-    hand: { name: 'Manos y uñas', engine: 'clean', unlock: 1, desc: 'Mugre, costras y uñas sucias', bg: 'towel', skin: true },
-    foot: { name: 'Pies', engine: 'clean', unlock: 2, price: 150, desc: 'Callos, barro y uñas descuidadas', bg: 'towel', skin: true },
-    sneaker: { name: 'Zapatilla', engine: 'clean', unlock: 3, price: 250, desc: 'Barro seco, polvo y manchas de pasto', bg: 'table' },
-    ogre: { name: 'Espalda de ogro', engine: 'skin', unlock: 3, price: 300, desc: 'Comedones gigantes y gusanos escondidos', bg: 'skin', fantasy: true },
-    pan: { name: 'Sartén', engine: 'clean', unlock: 4, price: 350, desc: 'Grasa, quemado y residuos', bg: 'table' },
-    toe: { name: 'Dedo infestado', engine: 'clean', unlock: 4, price: 400, desc: 'Gusanos, mugre y una uña muy sucia', bg: 'towel', skin: true, fantasy: true },
-    eye: { name: 'Ojo monstruoso', engine: 'skin', unlock: 5, price: 500, desc: 'Gusanitos en el ojo y lagañas', bg: 'skin', fantasy: true },
+    nose: { name: 'Nariz', kind: 'skin', unlock: 1, desc: 'Clientes distintos, puntos negros, tapones y tiras de poros' },
+    hand: { name: 'Manos y uñas', kind: 'clean', unlock: 1, desc: 'Mugre, costras y uñas sucias', skin: true },
+    foot: { name: 'Pies', kind: 'clean', unlock: 2, price: 150, desc: 'Callos, barro y uñas descuidadas', skin: true },
+    sneaker: { name: 'Zapatilla', kind: 'clean', unlock: 3, price: 250, desc: 'Barro seco, polvo y manchas de pasto' },
+    back: { name: 'Espalda de ogro', kind: 'skin', unlock: 3, price: 300, desc: 'Comedones gigantes y gusanos escondidos', fantasy: true },
+    pan: { name: 'Sartén', kind: 'clean', unlock: 4, price: 350, desc: 'Grasa, quemado y residuos' },
+    toe: { name: 'Dedo infestado', kind: 'clean', unlock: 4, price: 400, desc: 'Gusanos, mugre y una uña muy sucia', skin: true, fantasy: true },
+    eye: { name: 'Ojo monstruoso', kind: 'clean', unlock: 5, price: 500, desc: 'Gusanitos en el ojo y lagañas', fantasy: true },
   };
-  const SCENE_ORDER = ['nose', 'cheek', 'hand', 'foot', 'sneaker', 'ogre', 'pan', 'toe', 'eye'];
-  const OGRE_TONE = { id: 'ogre', name: 'Ogro', base: '#a6c983', deep: '#76a058', pore: '#52763a', line: '#3f5e2b' };
+  const SCENE_ORDER = ['nose', 'hand', 'foot', 'sneaker', 'back', 'pan', 'toe', 'eye'];
   const sceneUnlocked = (id) => save.level >= SCENES[id].unlock || (save.unlockedScenes || []).includes(id);
 
-  const DIFFS = [
-    { id: 'easy', name: 'Fácil', mult: 0.75, count: 0.75, work: 0.75, care: 0.6, worms: 0, pattern: 0.5, par: 1.3, snap: 900, hide: false, unlock: 1 },
-    { id: 'normal', name: 'Normal', mult: 1, count: 1, work: 1, care: 1, worms: 0.2, pattern: 1, par: 1, snap: 560, hide: true, unlock: 1 },
-    { id: 'hard', name: 'Difícil', mult: 1.4, count: 1.3, work: 1.25, care: 1.4, worms: 0.4, pattern: 1.5, par: 0.85, snap: 430, hide: true, unlock: 2 },
-    { id: 'extreme', name: 'Extremo', mult: 2, count: 1.6, work: 1.5, care: 1.8, worms: 0.7, pattern: 2, par: 0.7, snap: 340, hide: true, unlock: 5, price: 400 },
-  ];
-  const diff = () => byId(DIFFS, save.difficulty || 'normal');
-  const diffUnlocked = (d) => save.level >= d.unlock || (save.unlockedDiffs || []).includes(d.id);
-
-  const BOOSTS = [
-    { id: 'lens', name: 'Lupa', short: 'Lupa', desc: 'Resalta las impurezas, gusanos y suciedad que faltan durante 12 s.', price: 40 },
-    { id: 'gloves', name: 'Guantes suaves', short: 'Guantes', desc: 'Sin irritación, rayones ni gusanos rotos durante 15 s.', price: 50 },
-    { id: 'steam', name: 'Vapor turbo', short: 'Vapor', desc: 'Completa al instante la fase de preparación.', price: 35 },
-    { id: 'magnet', name: 'Imán de monedas', short: 'Imán', desc: 'Da +50 % de monedas en la partida en que lo uses.', price: 60 },
-  ];
-
-  // Paletas de suciedad por escena
-  const DIRT = {
-    hand: { dust: '#a8957a', mud: '#6b4a2b', crust: ['#8a5a35', '#6e4527', '#a06c42'], stain: '#7d6a3f', counts: [5, 4, 3, 3] },
-    foot: { dust: '#b3a590', mud: '#5b4330', crust: ['#efe2c6', '#dccaa4', '#f7eedb'], stain: '#857245', counts: [4, 5, 4, 2] },
-    sneaker: { dust: '#b8b2a6', mud: '#5e4632', crust: ['#4e3d2b', '#6a5238', '#3e3022'], stain: '#6f8a3a', counts: [6, 6, 4, 3] },
-    pan: { dust: '#c9a85a', mud: '#6b3f1d', crust: ['#2a1a10', '#3b2414', '#1c120b'], stain: '#9a6a2a', counts: [5, 5, 5, 3] },
-    toe: { dust: '#b3a590', mud: '#4f3a28', crust: ['#efe2c6', '#d8c49a', '#f5ead2'], stain: '#7a6a3a', counts: [3, 6, 5, 2] },
+  const CASE_TOOLS = {
+    nose: ['towel', 'extractor', 'suction', 'tweezer', 'strip', 'wipe', 'cold'],
+    back: ['towel', 'extractor', 'suction', 'tweezer', 'strip', 'wipe', 'cold'],
+    hand: ['towel', 'brush', 'scraper', 'tweezer', 'wipe', 'cream'],
+    foot: ['towel', 'brush', 'scraper', 'tweezer', 'wipe', 'cream'],
+    toe: ['towel', 'brush', 'scraper', 'tweezer', 'wipe', 'cream'],
+    sneaker: ['towel', 'brush', 'scraper', 'wipe', 'cream'],
+    pan: ['towel', 'brush', 'scraper', 'wipe', 'cream'],
+    eye: ['towel', 'tweezer', 'wipe', 'cold'],
   };
-
-  const ENGINES = {
-    skin: [
-      { id: 'prep', name: 'Limpieza', tools: ['brush'], hint: 'Frota el limpiador con el cepillo por toda la zona para abrir los poros. Las zonas grises faltan.', next: 'Extracción' },
-      { id: 'main', name: 'Extracción', tools: ['loop', 'tweezer'], hint: 'Mantén el lazo sobre cada impureza. Los tapones profundos se terminan tirando con la pinza.', next: 'Terminar' },
-      { id: 'finish', name: 'Calma', tools: ['calm'], hint: 'Desliza el gel calmante sobre las zonas rojas hasta dejar la piel sana.', next: 'Finalizar' },
-    ],
-    clean: [
-      { id: 'prep', name: 'Enjabonar', tools: ['brush'], hint: 'Frota con el cepillo hasta cubrir todo de espuma. La espuma ablanda manchas y mugre.', next: 'Limpieza' },
-      { id: 'main', name: 'A fondo', tools: ['scraper', 'brush'], hint: 'Raspa las costras con el raspador y cepilla polvo, mugre y manchas hasta el 100 %.', next: 'Terminar' },
-      { id: 'finish', name: 'Brillo', tools: ['calm'], hint: 'Pasa la crema o el pulidor por toda la superficie hasta que brille.', next: 'Finalizar' },
-    ],
+  const TOOL_INFO = {
+    towel: { name: 'Toalla tibia' }, extractor: { name: 'Extractor' }, suction: { name: 'Succionador' }, tweezer: { name: 'Pinza' },
+    strip: { name: 'Tira de poros' }, wipe: { name: 'Toallita' }, cold: { name: 'Algodón frío' },
+    brush: { name: 'Cepillo' }, scraper: { name: 'Raspador' }, cream: { name: 'Crema' },
   };
-
-  const TOOL_INFO = { brush: { name: 'Cepillo' }, loop: { name: 'Lazo' }, tweezer: { name: 'Pinza' }, scraper: { name: 'Raspador' }, calm: { name: 'Calma' } };
+  function toolName(id) {
+    if (!S) return TOOL_INFO[id].name;
+    if (id === 'towel' && S.caseId === 'eye') return 'Gotas';
+    if (id === 'towel' && (S.caseId === 'sneaker' || S.caseId === 'pan')) return 'Agua tibia';
+    if (id === 'cream' && (S.caseId === 'sneaker' || S.caseId === 'pan')) return 'Pulidor';
+    return TOOL_INFO[id].name;
+  }
 
   const ICONS = {
-    brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="5" rx="2"/><path d="M6 16v4M9 16v4M12 16v4M15 16v4M18 16v4"/><path d="M12 11V4"/></svg>',
-    loop: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="4.5"/><path d="M11.3 11.3L20 20"/></svg>',
+    towel: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="9" width="16" height="11" rx="2"/><path d="M8 6c0-2 2-2 2-4M12 6c0-2 2-2 2-4M16 6c0-2 2-2 2-4"/></svg>',
+    extractor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="8" cy="8" r="4.5"/><path d="M11.3 11.3L20 20"/></svg>',
+    suction: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6v4l-1 2v4h-4V9L9 7z"/><path d="M10 13v8h4v-8"/><circle cx="12" cy="5" r="1"/></svg>',
     tweezer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4l7 15h2"/><path d="M8 3l8 16"/></svg>',
+    strip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10c3-3 15-3 18 0v4c-3 3-15 3-18 0z"/><path d="M8 11v2M12 10.5v3M16 11v2"/></svg>',
+    wipe: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14v12H5z"/><path d="M5 10c3 1 6-1 9 0s4 1 5 0M5 14c3 1 6-1 9 0s4 1 5 0"/></svg>',
+    cold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="7"/><path d="M12 7v10M7.7 9.5l8.6 5M7.7 14.5l8.6-5"/></svg>',
+    brush: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="5" rx="2"/><path d="M6 16v4M9 16v4M12 16v4M15 16v4M18 16v4"/><path d="M12 11V4"/></svg>',
     scraper: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h10l2 3-2 3H3z"/><path d="M15 12h6"/></svg>',
-    calm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5"/></svg>',
+    cream: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3c3 4 6 7 6 11a6 6 0 0 1-12 0c0-4 3-7 6-11z"/><path d="M9.5 15a2.5 2.5 0 0 0 2.5 2.5"/></svg>',
     soundOn: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/><path d="M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
     soundOff: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/></svg>',
+  };
+  ICONS.loop = ICONS.extractor; ICONS.calm = ICONS.cream;
+
+  // Clientes de la nariz: cada partida toca uno distinto
+  const CLIENTS = [
+    { name: 'Camila', desc: 'piel mixta', oil: 0.55, pores: 1, red: 0.4, width: 1, tip: 1, plugs: 1, deep: 1, white: 1 },
+    { name: 'Don Ramiro', desc: 'el jefe, piel muy grasa', oil: 0.9, pores: 1.3, red: 0.5, width: 1.15, tip: 1.2, plugs: 1.35, deep: 1.5, white: 0.6 },
+    { name: 'Valentina', desc: 'practicante, poros finos', oil: 0.35, pores: 0.7, red: 0.3, width: 0.88, tip: 0.9, plugs: 0.8, deep: 0.6, white: 1.2 },
+    { name: 'Sebastián', desc: 'deportista, puntos blancos', oil: 0.6, pores: 1, red: 0.6, width: 1.05, tip: 1, plugs: 1, deep: 0.8, white: 1.8 },
+    { name: 'Doña Gloria', desc: 'piel madura y sensible', oil: 0.4, pores: 1.2, red: 0.7, width: 1.02, tip: 1.1, plugs: 0.9, deep: 1.1, white: 0.7 },
+    { name: 'Andrés', desc: 'tapones profundos', oil: 0.75, pores: 1.15, red: 0.45, width: 1.1, tip: 1.05, plugs: 1.1, deep: 2, white: 0.5 },
+  ];
+
+  // Paletas de suciedad por caso
+  const DIRT = {
+    hand: { dust: '#a8957a', mud: '#5f4026', crust: ['#8a5a35', '#6e4527', '#a06c42'], stain: '#7d6a3f', counts: [5, 4, 3, 3] },
+    foot: { dust: '#b3a590', mud: '#5b4330', crust: ['#efe2c6', '#dccaa4', '#f7eedb'], stain: '#857245', counts: [4, 5, 4, 2] },
+    toe: { dust: '#b3a590', mud: '#4f3a28', crust: ['#efe2c6', '#d8c49a', '#f5ead2'], stain: '#7a6a3a', counts: [3, 6, 5, 2] },
+    sneaker: { dust: '#b8b2a6', mud: '#5e4632', crust: ['#4e3d2b', '#6a5238', '#3e3022'], stain: '#6f8a3a', counts: [6, 6, 4, 3] },
+    pan: { dust: '#c9a85a', mud: '#6b3f1d', crust: ['#2a1a10', '#3b2414', '#1c120b'], stain: '#9a6a2a', counts: [5, 5, 5, 3] },
+    eye: { dust: '#e8e0c8', mud: '#e6d7a6', crust: ['#efe3c2', '#e2d2a0', '#f6edd2'], stain: '#d9c48a', counts: [1, 3, 6, 2] },
   };
 
   const MEDALS = [
@@ -198,7 +207,7 @@
     { id: 'ohhh', title: '¡Ohhh!', text: 'Se tapó la boca de la impresión.', hint: 'Deja algo al 100 % o saca un tapón enorme.', fur: '#f2a65a', stripe: '#d9823b' },
     { id: 'clap', title: '¡Bravo!', text: 'Aplausos de patitas.', hint: 'Supera un reto de patrón o gana Plata.', fur: '#a9b0bb', stripe: '#8a929e' },
     { id: 'hearts', title: 'Enamorado', text: 'Le encantó el resultado.', hint: 'Sube de nivel o gana Oro.', fur: '#f5f1ea', stripe: '#e2d8c8' },
-    { id: 'shock', title: '¡¿Qué?!', text: 'No puede creer ese combo.', hint: 'Consigue un combo de x5 o una racha de x8.', fur: '#3b3b45', stripe: '#2a2a32' },
+    { id: 'shock', title: '¡¿Qué?!', text: 'No puede creer ese combo.', hint: 'Consigue un combo de x5 o encuentra un caso raro.', fur: '#3b3b45', stripe: '#2a2a32' },
     { id: 'cool', title: 'Impecable', text: 'Con estilo y sin un rasguño.', hint: 'Gana Oro sin maltratar la zona.', fur: '#f3e3cc', stripe: '#e39a4f' },
     { id: 'purr', title: 'Prrr...', text: 'Ronronea de pura calma.', hint: 'Termina una partida con Bronce.', fur: '#e9c89b', stripe: '#cfa874' },
     { id: 'tears', title: 'Lágrimas de alegría', text: 'Está orgulloso de ti.', hint: 'Reclama una misión diaria.', fur: '#8fa3b8', stripe: '#71859b' },
@@ -207,17 +216,48 @@
 
   const MISSION_TEMPLATES = [
     { id: 'sessions', text: (n) => `Completa ${n} partidas`, range: [2, 3], reward: 40 },
-    { id: 'plugs', text: (n) => `Extrae ${n} tapones sebáceos`, range: [3, 5], reward: 50 },
-    { id: 'blackheads', text: (n) => `Extrae ${n} puntos negros o comedones`, range: [10, 18], reward: 45 },
-    { id: 'clean100', text: (n) => `Deja ${n} ${n > 1 ? 'casos' : 'caso'} de limpieza al 100 %`, range: [1, 2], reward: 50 },
+    { id: 'plugs', text: (n) => `Saca ${n} tapones profundos`, range: [2, 4], reward: 50 },
+    { id: 'blackheads', text: (n) => `Saca ${n} puntos negros o comedones`, range: [10, 18], reward: 45 },
+    { id: 'strip', text: (n) => `Saca ${n} puntos de una sola tira de poros`, range: [3, 6], reward: 50, max: true },
+    { id: 'clean100', text: (n) => `Deja ${n} ${n > 1 ? 'casos' : 'caso'} al 100 %`, range: [1, 2], reward: 50 },
     { id: 'shine', text: (n) => `Deja ${n} ${n > 1 ? 'superficies brillantes' : 'superficie brillante'}`, range: [1, 2], reward: 45 },
     { id: 'medal', text: (n) => `Consigue ${n} ${n > 1 ? 'medallas' : 'medalla'} Oro o S`, range: [1, 2], reward: 60 },
-    { id: 'combo', text: (n) => `Logra un combo o racha de x${n}`, range: [4, 6], reward: 45, max: true },
+    { id: 'combo', text: (n) => `Logra un combo de x${n}`, range: [4, 6], reward: 45, max: true },
     { id: 'gentle', text: (n) => `Termina ${n} ${n > 1 ? 'partidas' : 'partida'} sin maltratar la zona`, range: [1, 2], reward: 50 },
     { id: 'pattern', text: (n) => `Supera ${n} reto de patrón`, range: [1, 1], reward: 60, minLevel: 2 },
     { id: 'coins', text: (n) => `Gana ${n} monedas jugando`, range: [100, 180], reward: 40 },
-    { id: 'worms', text: (n) => `Saca ${n} gusanos sin romperlos`, range: [2, 4], reward: 55, minLevel: 3 },
+    { id: 'worms', text: (n) => `Saca ${n} gusanos o vellos sin romperlos`, range: [2, 4], reward: 55, minLevel: 3 },
   ];
+
+  const DIFFS = [
+    { id: 'easy', name: 'Fácil', mult: 0.75, count: 0.75, work: 0.75, care: 0.6, worms: 0, pattern: 0.5, par: 1.3, snap: 900, hide: false, unlock: 1 },
+    { id: 'normal', name: 'Normal', mult: 1, count: 1, work: 1, care: 1, worms: 0.2, pattern: 1, par: 1, snap: 560, hide: true, unlock: 1 },
+    { id: 'hard', name: 'Difícil', mult: 1.4, count: 1.3, work: 1.25, care: 1.4, worms: 0.4, pattern: 1.5, par: 0.85, snap: 430, hide: true, unlock: 2 },
+    { id: 'extreme', name: 'Extremo', mult: 2, count: 1.6, work: 1.5, care: 1.8, worms: 0.7, pattern: 2, par: 0.7, snap: 340, hide: true, unlock: 5, price: 400 },
+  ];
+  const diff = () => byId(DIFFS, save.difficulty || 'normal');
+  const diffUnlocked = (d) => save.level >= d.unlock || (save.unlockedDiffs || []).includes(d.id);
+
+  const BOOSTS = [
+    { id: 'lens', name: 'Lupa', short: 'Lupa', desc: 'Resalta lo que falta (tapones, gusanos, suciedad) durante 12 s.', price: 40 },
+    { id: 'gloves', name: 'Guantes suaves', short: 'Guantes', desc: 'Sin irritación, rayones ni gusanos rotos durante 15 s.', price: 50 },
+    { id: 'steam', name: 'Vapor turbo', short: 'Vapor', desc: 'Calienta y humedece toda la zona al instante.', price: 35 },
+    { id: 'magnet', name: 'Imán de monedas', short: 'Imán', desc: 'Da +50 % de monedas en la partida en que lo uses.', price: 60 },
+  ];
+
+  const LIGHTS = [
+    { name: 'Frente', L: [-0.25, -0.35, 0.9] },
+    { name: 'Izquierda', L: [-0.78, -0.22, 0.59] },
+    { name: 'Derecha', L: [0.74, -0.28, 0.61] },
+    { name: 'Rasante', L: [-0.25, -0.88, 0.4] },
+  ];
+
+  const DEFAULT_SETTINGS = { realism: 65, size: 50, sebum: 50, color: 55, pores: 50, redness: 45, shine: 50, hardness: 50, length: 50, depth: 45, rare: 30, hair: 25, quality: 'normal', toolPos: 'above', vibration: true };
+  const SETTINGS_DEF = [
+    { group: 'Aspecto', items: [['realism', 'Realismo'], ['size', 'Tamaño de los puntos'], ['sebum', 'Cantidad de sebo'], ['color', 'Color de los puntos (amarillo a negro)'], ['pores', 'Densidad de poros']] },
+    { group: 'Piel', items: [['redness', 'Rojez'], ['shine', 'Brillo'], ['hardness', 'Dureza de los tapones'], ['length', 'Largo del sebo'], ['depth', 'Tapones profundos'], ['rare', 'Tapones gigantes'], ['hair', 'Vellos mezclados']] },
+  ];
+  const set01 = (k) => clamp(((save.settings && save.settings[k] != null ? save.settings[k] : DEFAULT_SETTINGS[k])) / 100, 0, 1);
 
   // ===========================================================================
   // Guardado (localStorage)
@@ -237,6 +277,8 @@
     difficulty: 'normal', unlockedDiffs: [], unlockedScenes: [],
     boosts: { lens: 1, gloves: 1, steam: 1, magnet: 0 },
     feedback: [],
+    settings: { ...DEFAULT_SETTINGS },
+    photos: [],
   });
 
   function loadSave() {
@@ -259,6 +301,8 @@
         unlockedDiffs: Array.isArray(s.unlockedDiffs) ? s.unlockedDiffs : [],
         unlockedScenes: Array.isArray(s.unlockedScenes) ? s.unlockedScenes : [],
         feedback: Array.isArray(s.feedback) ? s.feedback.slice(0, 30) : [],
+        settings: { ...DEFAULT_SETTINGS, ...(s.settings || {}) },
+        photos: Array.isArray(s.photos) ? s.photos.slice(0, 12) : [],
       };
     } catch (_) {
       return d;
@@ -344,6 +388,8 @@
         this.voices.brush = this.noiseVoice('bandpass', 1800, 0.8);
         this.voices.scrape = this.noiseVoice('bandpass', 3200, 3);
         this.voices.stretch = this.toneVoice();
+        this.voices.suck = this.noiseVoice('lowpass', 520, 2);
+        this.voices.hum = this.toneVoice();
         this.apply();
       }
       try {
@@ -446,34 +492,57 @@
   const el = {
     coin: $('#coinLabel'), coins: document.querySelector('.coins'), level: $('#levelLabel'),
     home: $('#btnHome'), mute: $('#btnMute'), volume: $('#volume'),
-    tools: $('#tools'), next: $('#btnNext'), hint: $('#phaseHint'), progress: $('#phaseProgress'),
+    tools: $('#tools'), toolOpt: $('#toolOpt'), hint: $('#phaseHint'), progress: $('#progressChip'), finish: $('#btnFinish'),
     toast: $('#toast'), combo: $('#combo'), caseChip: $('#caseChip'), pattern: $('#patternBanner'),
-    catMini: $('#catMini'), catOverlay: $('#catOverlay'),
+    catMini: $('#catMini'), catOverlay: $('#catOverlay'), aftercare: $('#aftercare'),
   };
 
   // ===========================================================================
-  // Lienzo y espacio virtual (0..1000 encajado en el escenario)
+  // Motor realista: mapa de alturas + iluminación por píxel
   // ===========================================================================
+  const GR = 96;    // rejilla de rojez, grasa, humedad y calor
+  const GC = 100;   // rejilla de suciedad
   let W = 1, H = 1, DPR = 1, K = 1, OX = 0, OY = 0, U = 1;
-  let baseLayer = null;
+  let FITK = 1, FITX = 0, FITY = 0;
+  const CAM = { zoom: 1, px: 0, py: 0, light: 0 };
   const toSX = (vx) => OX + vx * K;
   const toSY = (vy) => OY + vy * K;
   const toVX = (x) => (x - OX) / K;
   const toVY = (y) => (y - OY) / K;
+  let S = null;
+  let screen = 'home';
 
-  // Encuadre por escena: cada caso define la zona virtual que debe llenar el escenario
   const VIEW = {
-    nose: [100, 0, 800, 960], cheek: [60, 60, 880, 920], hand: [130, 90, 640, 910],
-    foot: [240, 95, 570, 915], sneaker: [90, 330, 840, 490], pan: [50, 50, 960, 900],
-    ogre: [40, 40, 920, 920], toe: [230, 90, 540, 920], eye: [60, 200, 880, 600], def: [60, 0, 880, 1000],
+    nose: [130, 60, 740, 940], back: [170, 40, 660, 920], eye: [140, 160, 720, 680], hand: [120, 80, 660, 920],
+    foot: [230, 90, 590, 920], toe: [220, 80, 560, 940], sneaker: [80, 320, 860, 510], pan: [40, 40, 960, 920], def: [0, 0, 1000, 1000],
   };
   function fitView() {
-    const v = VIEW[(S && S.sceneId) || 'def'] || VIEW.def;
-    K = Math.min(W / v[2], H / v[3]);
-    OX = (W - v[2] * K) / 2 - v[0] * K;
-    OY = (H - v[3] * K) / 2 - v[1] * K;
-    U = clamp(K * 2.75, 1, 2.2);
+    const v = VIEW[(S && S.caseId) || 'def'] || VIEW.def;
+    FITK = Math.min(W / v[2], H / v[3]);
+    FITX = (W - v[2] * FITK) / 2 - v[0] * FITK;
+    FITY = (H - v[3] * FITK) / 2 - v[1] * FITK;
+    applyCam();
   }
+  function applyCam() {
+    const cx = W / 2, cy = H / 2;
+    K = FITK * CAM.zoom;
+    OX = cx + (FITX - cx) * CAM.zoom + CAM.px;
+    OY = cy + (FITY - cy) * CAM.zoom + CAM.py;
+    U = clamp(FITK * 2.75, 1, 2.2);
+  }
+  function clampCam() {
+    const lim = Math.max(W, H) * (CAM.zoom - 0.6);
+    CAM.px = clamp(CAM.px, -lim, lim); CAM.py = clamp(CAM.py, -lim, lim);
+    applyCam();
+  }
+  function zoomAt(sx, sy, factor) {
+    const vx = toVX(sx), vy = toVY(sy);
+    CAM.zoom = clamp(CAM.zoom * factor, 1, 4);
+    applyCam();
+    CAM.px += sx - toSX(vx); CAM.py += sy - toSY(vy);
+    clampCam();
+  }
+  function resetCam() { CAM.zoom = 1; CAM.px = 0; CAM.py = 0; applyCam(); }
 
   function resize() {
     const r = stage.getBoundingClientRect();
@@ -483,99 +552,23 @@
     canvas.width = Math.round(W * DPR);
     canvas.height = Math.round(H * DPR);
     fitView();
-    if (S && S.scene) { buildBase(); if (S.dirt || S.engine === 'skin') buildTextures(); }
   }
 
-  // ===========================================================================
-  // Escenas (geometría en coordenadas virtuales)
-  // ===========================================================================
-  function buildScene(id) {
-    const sc = { id, mask: new Path2D(), nails: null, parts: [], nailParts: [], nailBoxes: [], avoid: [], minY: 40 };
-    if (id === 'nose') {
-      const p = new Path2D();
-      p.moveTo(445, -20); p.lineTo(555, -20);
-      p.bezierCurveTo(570, 230, 620, 430, 690, 600);
-      p.bezierCurveTo(830, 620, 900, 760, 835, 855);
-      p.bezierCurveTo(780, 935, 650, 930, 592, 885);
-      p.bezierCurveTo(545, 915, 455, 915, 408, 885);
-      p.bezierCurveTo(350, 930, 220, 935, 165, 855);
-      p.bezierCurveTo(100, 760, 170, 620, 310, 600);
-      p.bezierCurveTo(380, 430, 430, 230, 445, -20);
-      p.closePath();
-      sc.parts = [p];
-      sc.avoid = [[432, 858, 75], [568, 858, 75]];
-      sc.minY = 60;
-    } else if (id === 'cheek') {
-      const p = new Path2D();
-      p.ellipse(500, 520, 420, 420, 0, 0, TAU);
-      sc.parts = [p];
-      sc.minY = 120;
-    } else if (id === 'hand') {
-      [[300, 170, 100, 450], [410, 110, 105, 510], [525, 150, 100, 470], [635, 250, 88, 370]]
-        .forEach(([x, y, w, h]) => sc.parts.push(roundRectPath(new Path2D(), x, y, w, h, 50)));
-      sc.parts.push(roundRectPath(new Path2D(), 290, 520, 440, 470, 120));
-      const th = new Path2D(); th.ellipse(215, 610, 62, 150, -0.6, 0, TAU); sc.parts.push(th);
-      [[318, 185, 64, 92, 30], [430, 125, 66, 96, 30], [543, 165, 64, 92, 30], [650, 265, 58, 82, 28]]
-        .forEach(([x, y, w, h, r]) => sc.nailParts.push(roundRectPath(new Path2D(), x, y, w, h, r)));
-      const tn = new Path2D(); tn.ellipse(168, 522, 34, 48, -0.6, 0, TAU); sc.nailParts.push(tn);
-      sc.nailBoxes = [[318, 185, 64, 92], [430, 125, 66, 96], [543, 165, 64, 92], [650, 265, 58, 82], [134, 474, 68, 96]];
-    } else if (id === 'foot') {
-      const body = new Path2D(); body.ellipse(535, 640, 215, 330, 0.05, 0, TAU); sc.parts.push(body);
-      [[372, 250, 80, 95, -0.2], [500, 205, 52, 62, 0], [590, 215, 46, 55, 0.05], [668, 252, 40, 48, 0.12], [735, 310, 36, 43, 0.2]]
-        .forEach(([x, y, rx, ry, a]) => { const t = new Path2D(); t.ellipse(x, y, rx, ry, a, 0, TAU); sc.parts.push(t); });
-      [[372, 208, 46, 44, -0.2], [500, 178, 28, 28, 0], [590, 192, 24, 25, 0.05], [668, 232, 21, 22, 0.12], [735, 292, 18, 19, 0.2]]
-        .forEach(([x, y, rx, ry, a]) => { const t = new Path2D(); t.ellipse(x, y, rx, ry, a, 0, TAU); sc.nailParts.push(t); sc.nailBoxes.push([x - rx, y - ry, rx * 2, ry * 2]); });
-    } else if (id === 'sneaker') {
-      const up = new Path2D();
-      up.moveTo(150, 705);
-      up.bezierCurveTo(130, 560, 165, 430, 255, 380);
-      up.lineTo(335, 360);
-      up.bezierCurveTo(385, 425, 455, 430, 505, 398);
-      up.bezierCurveTo(565, 420, 645, 470, 725, 520);
-      up.bezierCurveTo(825, 560, 905, 615, 905, 705);
-      up.closePath();
-      sc.parts.push(up);
-      sc.parts.push(roundRectPath(new Path2D(), 110, 690, 810, 105, 48));
-    } else if (id === 'pan') {
-      const inner = new Path2D(); inner.arc(470, 470, 345, 0, TAU); sc.parts.push(inner);
-    } else if (id === 'ogre') {
-      sc.parts.push(roundRectPath(new Path2D(), 30, 30, 940, 940, 160));
-      sc.minY = 70;
-    } else if (id === 'toe') {
-      sc.parts.push(roundRectPath(new Path2D(), 300, 110, 400, 900, 200));
-      sc.nailParts.push(roundRectPath(new Path2D(), 362, 160, 276, 280, 120));
-      sc.nailBoxes = [[362, 160, 276, 280]];
-    } else if (id === 'eye') {
-      const outer = new Path2D();
-      outer.moveTo(80, 500); outer.bezierCurveTo(250, 230, 750, 230, 920, 500); outer.bezierCurveTo(750, 780, 250, 780, 80, 500); outer.closePath();
-      const scl = new Path2D();
-      scl.moveTo(175, 500); scl.bezierCurveTo(310, 335, 690, 335, 825, 500); scl.bezierCurveTo(690, 665, 310, 665, 175, 500); scl.closePath();
-      sc.parts.push(outer); sc.sclera = scl; sc.minY = 260;
-    }
-    const m = new Path2D();
-    sc.parts.forEach((p) => m.addPath(p));
-    sc.mask = m;
-    if (sc.nailParts.length) { const n = new Path2D(); sc.nailParts.forEach((p) => n.addPath(p)); sc.nails = n; }
-    return sc;
-  }
-
-  function sceneTone() { return S && S.sceneId === 'ogre' ? OGRE_TONE : byId(SKIN_TONES, save.equipped.tone); }
-
-  // --- Ruido procedural para texturas realistas ---
+  // --- Utilidades del motor ---
   function makeNoise(w, h, seed, fine = true) {
     w = Math.max(2, Math.round(w)); h = Math.max(2, Math.round(h));
     const c = document.createElement('canvas'); c.width = w; c.height = h;
     const g = c.getContext('2d');
     g.fillStyle = '#808080'; g.fillRect(0, 0, w, h);
     const rng = mulberry32(seed);
-    const small = document.createElement('canvas'), sg = small.getContext('2d');
+    const small = document.createElement('canvas'), sgc = small.getContext('2d');
     let amp = 0.6;
     for (let o = 0; o < 4; o++) {
       const cw = 6 * (2 ** o), chh = Math.max(2, Math.ceil((cw * h) / w));
       small.width = cw; small.height = chh;
-      const img = sg.createImageData(cw, chh);
+      const img = sgc.createImageData(cw, chh);
       for (let i = 0; i < cw * chh; i++) { const v = rng() * 255; img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255; }
-      sg.putImageData(img, 0, 0);
+      sgc.putImageData(img, 0, 0);
       g.globalAlpha = amp; g.imageSmoothingEnabled = true; g.drawImage(small, 0, 0, w, h);
       amp *= 0.6;
     }
@@ -587,294 +580,604 @@
     }
     return c;
   }
-  let _skinNoise = null, _fineNoise = null;
-  const skinNoise = () => _skinNoise || (_skinNoise = makeNoise(160, 160, 77, false));
-  const fineNoise = () => _fineNoise || (_fineNoise = makeNoise(96, 96, 13, true));
+  function readGray(c) {
+    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const out = new Float32Array(c.width * c.height);
+    for (let i = 0; i < out.length; i++) out[i] = d[i * 4] / 255;
+    return out;
+  }
+  function boxBlur(a, T, r) {
+    r = Math.round(r);
+    if (r < 1) return a;
+    const tmp = new Float32Array(a.length), n = 2 * r + 1;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let y = 0; y < T; y++) {
+        const row = y * T; let acc = 0;
+        for (let x = -r; x <= r; x++) acc += a[row + clamp(x, 0, T - 1)];
+        for (let x = 0; x < T; x++) { tmp[row + x] = acc / n; acc += a[row + Math.min(T - 1, x + r + 1)] - a[row + Math.max(0, x - r)]; }
+      }
+      for (let x = 0; x < T; x++) {
+        let acc = 0;
+        for (let y = -r; y <= r; y++) acc += tmp[clamp(y, 0, T - 1) * T + x];
+        for (let y = 0; y < T; y++) { a[y * T + x] = acc / n; acc += tmp[Math.min(T - 1, y + r + 1) * T + x] - tmp[Math.max(0, y - r) * T + x]; }
+      }
+    }
+    return a;
+  }
+  // Muestreo bilineal de una rejilla G×G con u,v en 0..1
+  function sg(arr, G, u, v) {
+    const x = u * G - 0.5, y = v * G - 0.5;
+    let x0 = Math.floor(x), y0 = Math.floor(y);
+    const fx = x - x0, fy = y - y0;
+    let x1 = x0 + 1, y1 = y0 + 1;
+    x0 = x0 < 0 ? 0 : x0 > G - 1 ? G - 1 : x0; x1 = x1 < 0 ? 0 : x1 > G - 1 ? G - 1 : x1;
+    y0 = y0 < 0 ? 0 : y0 > G - 1 ? G - 1 : y0; y1 = y1 < 0 ? 0 : y1 > G - 1 ? G - 1 : y1;
+    const a = arr[y0 * G + x0], b = arr[y0 * G + x1], c = arr[y1 * G + x0], d = arr[y1 * G + x1];
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+  function gridAdd(arr, G, vx, vy, rv, amount, maxV = 1) {
+    const cv = 1000 / G;
+    const gx0 = Math.max(0, Math.floor((vx - rv) / cv)), gx1 = Math.min(G - 1, Math.ceil((vx + rv) / cv));
+    const gy0 = Math.max(0, Math.floor((vy - rv) / cv)), gy1 = Math.min(G - 1, Math.ceil((vy + rv) / cv));
+    for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
+      const d = Math.hypot((gx + 0.5) * cv - vx, (gy + 0.5) * cv - vy);
+      if (d > rv) continue;
+      const i = gy * G + gx;
+      arr[i] = clamp(arr[i] + amount * (1 - (d / rv) * 0.6), 0, maxV);
+    }
+    markDirtyV(vx, vy, rv + cv * 2.5);
+  }
+  function hexRgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
 
-  function sheen(g, x, y, rx, ry, a) {
-    const m = Math.max(rx, ry);
-    g.save(); g.translate(x, y); g.scale(rx / m, ry / m);
-    const gr = g.createRadialGradient(0, 0, 0, 0, 0, m);
-    gr.addColorStop(0, `rgba(255,255,255,${a})`); gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr; g.beginPath(); g.arc(0, 0, m, 0, TAU); g.fill();
+  // Materiales: especular, brillo, translucidez
+  const MAT = { skin: 0, nail: 1, metal: 2, fabric: 3, rubber: 4, sclera: 5, iris: 6, dark: 7, towel: 8, wood: 9 };
+  const MSPEC = [0.32, 0.9, 1.3, 0.06, 0.3, 0.9, 1.2, 0.4, 0.02, 0.18];
+  const MSHIN = [22, 70, 34, 8, 18, 80, 120, 30, 6, 14];
+  const MSSS = [1, 0.3, 0, 0, 0, 0.4, 0, 0.5, 0, 0];
+  const matCol = (m) => `rgb(${m * 20},0,0)`;
+
+  // --- Constructor de superficie ---
+  function makeBuilder(T) {
+    const mk = () => { const c = document.createElement('canvas'); c.width = T; c.height = T; const g = c.getContext('2d'); g.setTransform(T / 1000, 0, 0, T / 1000, 0, 0); return { c, g }; };
+    return { T, ts: T / 1000, H: new Float32Array(T * T), alb: mk(), mat: mk(), ins: mk(), tmp: mk() };
+  }
+  function addVolume(B, vx, vy, rx, ry, h, ang = 0, pw = 1.5) {
+    const T = B.T, ts = B.ts, cx = vx * ts, cy = vy * ts, Rx = rx * ts, Ry = ry * ts, R = Math.max(Rx, Ry);
+    const ca = Math.cos(ang), sa = Math.sin(ang);
+    const x0 = Math.max(0, Math.floor(cx - R)), x1 = Math.min(T - 1, Math.ceil(cx + R));
+    const y0 = Math.max(0, Math.floor(cy - R)), y1 = Math.min(T - 1, Math.ceil(cy + R));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const dx = x - cx, dy = y - cy;
+      const u = (dx * ca + dy * sa) / Rx, v = (-dx * sa + dy * ca) / Ry;
+      const d2 = u * u + v * v;
+      if (d2 < 1) B.H[y * T + x] += h * Math.pow(1 - d2, pw);
+    }
+  }
+  function addPillow(B, draw, h, blurV, round = true) {
+    const { c, g } = B.tmp;
+    g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height); g.restore();
+    g.fillStyle = '#fff'; g.strokeStyle = '#fff';
+    draw(g);
+    const raw = readGray(c);
+    const v = boxBlur(Float32Array.from(raw), B.T, blurV * B.ts);
+    if (round) {
+      const edge = boxBlur(raw, B.T, Math.max(1, 1.2 * B.ts * 2));
+      for (let i = 0; i < v.length; i++) if (edge[i] > 0.001) B.H[i] += h * Math.sqrt(v[i]) * Math.min(1, edge[i] * 1.6);
+    } else for (let i = 0; i < v.length; i++) if (v[i] > 0.001) B.H[i] += h * v[i];
+  }
+  function rr(g, x, y, w, h, r) { const p = roundRectPath(new Path2D(), x, y, w, h, r); g.fill(p); return p; }
+
+  function paintBase(B, col, mat) {
+    B.alb.g.fillStyle = col; B.alb.g.fillRect(0, 0, 1000, 1000);
+    B.mat.g.fillStyle = matCol(mat); B.mat.g.fillRect(0, 0, 1000, 1000);
+    B.ins.g.fillStyle = '#000'; B.ins.g.fillRect(0, 0, 1000, 1000);
+  }
+  function mottle(B, alpha = 0.5, seed = 5) {
+    const g = B.alb.g;
+    g.save(); g.globalCompositeOperation = 'soft-light'; g.globalAlpha = alpha;
+    g.drawImage(makeNoise(160, 160, seed, false), 0, 0, 1000, 1000);
     g.restore();
   }
+  function radial(g, x, y, r, col) { const gr = g.createRadialGradient(x, y, 0, x, y, r); gr.addColorStop(0, col); gr.addColorStop(1, 'rgba(0,0,0,0)'); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
 
-  function inSclera(vx, vy) { return !!(S.scene.sclera && hitCtx.isPointInPath(S.scene.sclera, vx, vy)); }
+  // --- Geometría de cada caso ---
+  function sceneTone() { return S && S.caseId === 'back' ? OGRE_TONE : byId(SKIN_TONES, save.equipped.tone); }
 
-  function inMask(vx, vy) {
-    for (const p of S.scene.parts) if (hitCtx.isPointInPath(p, vx, vy)) return true;
-    return false;
-  }
-  function inNails(vx, vy) {
-    for (const p of S.scene.nailParts) if (hitCtx.isPointInPath(p, vx, vy)) return true;
-    return false;
-  }
-  function visibleV(vx, vy, m = 6) { const x = toSX(vx), y = toSY(vy); return x > m && x < W - m && y > m && y < H - m; }
-
-  // --- Fondo y escena base (cacheados en baseLayer) ---
-  function drawBackground(g) {
-    const tone = sceneTone();
-    const theme = byId(THEMES, save.equipped.bg);
-    const kind = SCENES[S.sceneId].bg;
-    if (kind === 'skin') {
-      const gr = g.createRadialGradient(W * 0.5, H * 0.45, Math.min(W, H) * 0.1, W * 0.5, H * 0.5, Math.max(W, H) * 0.8);
-      gr.addColorStop(0, tone.base); gr.addColorStop(1, tone.deep);
-      g.fillStyle = gr; g.fillRect(0, 0, W, H);
-      const rng = mulberry32(S.seed + 7);
-      g.fillStyle = hexA(tone.pore, 0.28);
-      const n = Math.round((W * H) / 90);
-      for (let i = 0; i < n; i++) { g.beginPath(); g.arc(rng() * W, rng() * H, (0.4 + rng() * 0.7) * U, 0, TAU); g.fill(); }
-      g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 0.5;
-      g.drawImage(skinNoise(), 0, 0, W, H);
-      g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.15;
-      g.fillStyle = g.createPattern(fineNoise(), 'repeat'); g.fillRect(0, 0, W, H);
-      g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-    } else if (kind === 'towel') {
-      g.fillStyle = theme.towel; g.fillRect(0, 0, W, H);
-      g.fillStyle = 'rgba(255,255,255,0.35)';
-      for (let y = 0; y < H; y += 26 * U) g.fillRect(0, y, W, 9 * U);
-      const rng = mulberry32(S.seed + 3);
-      g.fillStyle = 'rgba(0,0,0,0.04)';
-      for (let i = 0; i < 1400; i++) g.fillRect(rng() * W, rng() * H, 1.2, 1.2);
-    } else {
-      const gr = g.createLinearGradient(0, 0, 0, H);
-      gr.addColorStop(0, '#dcb98f'); gr.addColorStop(1, '#c49a6c');
-      g.fillStyle = gr; g.fillRect(0, 0, W, H);
-      g.strokeStyle = 'rgba(110,70,35,0.18)'; g.lineWidth = 1.5;
-      for (let y = 40 * U; y < H; y += 70 * U) { g.beginPath(); g.moveTo(0, y); g.bezierCurveTo(W * 0.3, y + 6, W * 0.6, y - 6, W, y + 3); g.stroke(); }
+  function geoNose(B) {
+    const c = S.client || CLIENTS[0], w = c.width, tp = c.tip, tone = sceneTone();
+    addVolume(B, 500, 520, 820, 820, 0.14, 0, 1);
+    addVolume(B, 120, 640, 420, 520, 0.36); addVolume(B, 880, 640, 420, 520, 0.36);
+    addVolume(B, 500 - 230 * w, 830, 210, 170, 0.12); addVolume(B, 500 + 230 * w, 830, 210, 170, 0.12);
+    addVolume(B, 500, 330, 150 * w, 360, 0.2, 0, 0.9);
+    addVolume(B, 500, 570, 175 * w, 250, 0.22, 0, 1.1);
+    addVolume(B, 500, 765, 285 * w, 190, 0.22, 0, 1.3);
+    addVolume(B, 500, 742, 165 * w * tp, 140 * tp, 0.3, 0, 1.6);
+    addVolume(B, 500 - 190 * w, 808, 122, 100, 0.2, -0.25, 1.8); addVolume(B, 500 + 190 * w, 808, 122, 100, 0.2, 0.25, 1.8);
+    addVolume(B, 500 - 88 * w, 866, 58, 26, -0.45, 0.35, 1.0); addVolume(B, 500 + 88 * w, 866, 58, 26, -0.45, -0.35, 1.0);
+    addVolume(B, 500, 990, 300, 70, 0.1);
+    paintBase(B, tone.base, MAT.skin);
+    const g = B.alb.g;
+    const grd = g.createRadialGradient(500, 600, 100, 500, 600, 700); grd.addColorStop(0, tone.base); grd.addColorStop(1, tone.deep);
+    g.fillStyle = grd; g.fillRect(0, 0, 1000, 1000);
+    mottle(B, 0.55, S.seed + 1);
+    const rd = 0.08 + 0.14 * c.red * (0.4 + set01('redness'));
+    radial(g, 500 - 190 * w, 808, 160, `rgba(205,85,75,${rd})`); radial(g, 500 + 190 * w, 808, 160, `rgba(205,85,75,${rd})`);
+    radial(g, 500, 740, 200, `rgba(205,95,85,${rd * 0.7})`);
+    for (const s of [-1, 1]) {
+      const nx = 500 + s * 88 * w;
+      const ng = g.createRadialGradient(nx, 866, 4, nx, 866, 66); ng.addColorStop(0, '#24130e'); ng.addColorStop(0.6, 'rgba(60,30,22,0.75)'); ng.addColorStop(1, 'rgba(60,30,22,0)');
+      g.fillStyle = ng; g.beginPath(); g.ellipse(nx, 866, 66, 32, -s * 0.35, 0, TAU); g.fill();
+      B.mat.g.fillStyle = matCol(MAT.dark); B.mat.g.beginPath(); B.mat.g.ellipse(nx, 868, 40, 18, -s * 0.35, 0, TAU); B.mat.g.fill();
     }
-    const vig = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
-    vig.addColorStop(0, 'rgba(0,0,0,0)'); vig.addColorStop(1, 'rgba(50,25,15,0.2)');
-    g.fillStyle = vig; g.fillRect(0, 0, W, H);
+    const ig = B.ins.g; ig.fillStyle = '#fff';
+    ig.beginPath(); ig.ellipse(500, 340, 105 * w, 320, 0, 0, TAU); ig.fill();
+    ig.beginPath(); ig.ellipse(500, 565, 145 * w, 235, 0, 0, TAU); ig.fill();
+    ig.beginPath(); ig.ellipse(500, 750, 240 * w * tp, 150 * tp, 0, 0, TAU); ig.fill();
+    ig.beginPath(); ig.ellipse(500 - 190 * w, 805, 105, 85, 0, 0, TAU); ig.fill();
+    ig.beginPath(); ig.ellipse(500 + 190 * w, 805, 105, 85, 0, 0, TAU); ig.fill();
+    ig.fillStyle = '#000';
+    for (const s of [-1, 1]) { ig.beginPath(); ig.ellipse(500 + s * 88 * w, 866, 86, 48, -s * 0.35, 0, TAU); ig.fill(); }
+    S.oilZone = 1;
   }
 
-  function drawPores(g, path, tone, count, seed) {
-    g.save(); g.clip(path);
-    g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 0.6;
-    g.drawImage(skinNoise(), 0, 0, 1000, 1000);
-    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-    const rng = mulberry32(seed);
-    for (let i = 0; i < 12; i++) {
-      const x = rng() * 1000, y = rng() * 1000, r = 40 + rng() * 120;
-      const gr = g.createRadialGradient(x, y, 0, x, y, r);
-      gr.addColorStop(0, 'rgba(215,105,95,0.10)'); gr.addColorStop(1, 'rgba(215,105,95,0)');
-      g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2);
+  function geoBack(B) {
+    const tone = sceneTone(), rng = mulberry32(S.seed + 3);
+    addVolume(B, 500, 500, 800, 800, 0.15, 0, 1);
+    addVolume(B, 290, 300, 230, 170, 0.28, -0.3); addVolume(B, 710, 300, 230, 170, 0.28, 0.3);
+    addVolume(B, 230, 720, 260, 300, 0.22); addVolume(B, 770, 720, 260, 300, 0.22);
+    addVolume(B, 500, 500, 34, 520, -0.12, 0, 1);
+    paintBase(B, tone.base, MAT.skin);
+    const g = B.alb.g;
+    const grd = g.createRadialGradient(500, 420, 80, 500, 520, 700); grd.addColorStop(0, tone.base); grd.addColorStop(1, tone.deep);
+    g.fillStyle = grd; g.fillRect(0, 0, 1000, 1000);
+    mottle(B, 0.6, S.seed + 2);
+    for (let i = 0; i < 14; i++) {
+      const x = 60 + rng() * 880, y = 60 + rng() * 880, r = 10 + rng() * 10;
+      addVolume(B, x, y, r, r, 0.2, 0, 2);
+      radial(g, x, y, r * 1.4, 'rgba(70,95,45,0.35)');
     }
-    for (let i = 0; i < count; i++) {
-      const x = rng() * 1000, y = rng() * 1000, r = 1.3 + rng() * 2.2;
-      g.fillStyle = hexA(tone.pore, 0.38); g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.13)'; g.beginPath(); g.arc(x + r * 0.45, y + r * 0.55, r * 0.75, 0, TAU); g.fill();
+    for (let i = 0; i < 18; i++) radial(g, rng() * 1000, rng() * 1000, 50 + rng() * 120, 'rgba(60,90,40,0.12)');
+    B.ins.g.fillStyle = '#fff'; rr(B.ins.g, 50, 50, 900, 900, 120);
+    S.oilZone = 0.8;
+  }
+
+  function scleraPath() {
+    const p = new Path2D();
+    p.moveTo(175, 500); p.bezierCurveTo(310, 335, 690, 335, 825, 500); p.bezierCurveTo(690, 665, 310, 665, 175, 500); p.closePath();
+    return p;
+  }
+  function geoEye(B) {
+    const tone = sceneTone(), rng = mulberry32(S.seed + 9), scl = scleraPath();
+    S.scleraP = scl;
+    addVolume(B, 500, 520, 800, 700, 0.12, 0, 1);
+    addVolume(B, 500, 210, 540, 130, 0.26);
+    addVolume(B, 500, 380, 410, 150, 0.3); addVolume(B, 500, 650, 390, 115, 0.22);
+    addVolume(B, 500, 500, 330, 175, 0.38, 0, 0.7);
+    addVolume(B, 500, 500, 130, 130, 0.1, 0, 1);
+    addPillow(B, (g) => { g.lineWidth = 16; g.stroke(scl); }, -0.06, 4, false);
+    paintBase(B, tone.base, MAT.skin);
+    const g = B.alb.g;
+    mottle(B, 0.5, S.seed + 4);
+    radial(g, 500, 500, 460, 'rgba(160,70,80,0.12)');
+    g.strokeStyle = 'rgba(200,110,110,0.7)'; g.lineWidth = 14; g.stroke(scl);
+    const sgr = g.createRadialGradient(500, 480, 60, 500, 500, 360);
+    sgr.addColorStop(0, '#fbf8f3'); sgr.addColorStop(0.75, '#efe3dc'); sgr.addColorStop(1, '#d9a49b');
+    g.fillStyle = sgr; g.fill(scl);
+    g.save(); g.clip(scl);
+    g.strokeStyle = 'rgba(195,50,50,0.5)'; g.lineWidth = 2.4;
+    for (let i = 0; i < 18; i++) {
+      const s = rng() < 0.5 ? -1 : 1, x0 = 500 + s * (330 + rng() * 40), y0 = 440 + rng() * 120;
+      g.beginPath(); g.moveTo(x0, y0);
+      g.bezierCurveTo(x0 - s * 60, y0 + rng() * 40 - 20, x0 - s * 100, y0 + rng() * 60 - 30, x0 - s * (120 + rng() * 60), y0 + rng() * 80 - 40);
+      g.stroke();
     }
-    g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.22;
-    g.fillStyle = g.createPattern(fineNoise(), 'repeat'); g.fillRect(0, 0, 1000, 1000);
+    const hues = [['#7cc4a0', '#1f5e47'], ['#7aa8e6', '#1d3f7a'], ['#d9a050', '#6b4214'], ['#b087e6', '#432477']];
+    const hc = hues[Math.floor(rng() * hues.length)];
+    const ig2 = g.createRadialGradient(500, 500, 30, 500, 500, 130); ig2.addColorStop(0, hc[0]); ig2.addColorStop(1, hc[1]);
+    g.fillStyle = ig2; g.beginPath(); g.arc(500, 500, 128, 0, TAU); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.2)'; g.lineWidth = 2;
+    for (let a = 0; a < TAU; a += 0.1) { g.beginPath(); g.moveTo(500 + Math.cos(a) * 58, 500 + Math.sin(a) * 58); g.lineTo(500 + Math.cos(a + 0.06) * 122, 500 + Math.sin(a + 0.06) * 122); g.stroke(); }
+    g.strokeStyle = 'rgba(0,0,0,0.5)'; g.lineWidth = 7; g.beginPath(); g.arc(500, 500, 128, 0, TAU); g.stroke();
+    g.fillStyle = '#0b0b0e'; g.beginPath(); g.arc(500, 500, 56, 0, TAU); g.fill();
     g.restore();
-  }
-
-  function outlineFill(g, parts, fill, line, lw) {
-    g.lineJoin = 'round';
-    g.strokeStyle = line; g.lineWidth = lw;
-    parts.forEach((p) => g.stroke(p));
-    g.fillStyle = fill;
-    parts.forEach((p) => g.fill(p));
-  }
-
-  function drawScene(g) {
-    const tone = sceneTone();
-    const theme = byId(THEMES, save.equipped.bg);
-    const sc = S.scene;
-    const seed = S.seed || 1;
-    if (S.sceneId === 'nose') {
-      const p = sc.parts[0];
-      g.save(); g.shadowColor = 'rgba(60,30,20,0.35)'; g.shadowBlur = 40; g.shadowOffsetY = 18;
-      const gr = g.createLinearGradient(150, 0, 850, 0);
-      gr.addColorStop(0, tone.deep); gr.addColorStop(0.5, tone.base); gr.addColorStop(1, tone.deep);
-      g.fillStyle = gr; g.fill(p); g.restore();
-      drawPores(g, p, tone, 1800, seed + 11);
-      g.save(); g.clip(p);
-      const sub = g.createRadialGradient(500, 790, 20, 500, 790, 260);
-      sub.addColorStop(0, 'rgba(225,110,100,0.18)'); sub.addColorStop(1, 'rgba(225,110,100,0)');
-      g.fillStyle = sub; g.fillRect(200, 560, 600, 400);
-      sheen(g, 495, 330, 34, 230, 0.32);
-      sheen(g, 485, 730, 85, 62, 0.42);
-      sheen(g, 470, 712, 26, 16, 0.6);
-      g.strokeStyle = hexA(tone.line, 0.5); g.lineWidth = 6;
-      g.beginPath(); g.arc(250, 780, 95, -1.2, 0.9); g.stroke();
-      g.beginPath(); g.arc(750, 780, 95, 2.25, 4.35); g.stroke();
-      g.restore();
-      g.strokeStyle = tone.line; g.lineWidth = 6; g.stroke(p);
-      for (const [x, y, a] of [[432, 862, 0.35], [568, 862, -0.35]]) {
-        const ng = g.createRadialGradient(x, y - 6, 4, x, y, 52);
-        ng.addColorStop(0, '#2a1610'); ng.addColorStop(1, hexA(tone.line, 0.9));
-        g.fillStyle = ng; g.beginPath(); g.ellipse(x, y, 50, 24, a, 0, TAU); g.fill();
-      }
-    } else if (S.sceneId === 'cheek') {
-      drawPores(g, sc.parts[0], tone, 2600, seed + 13);
-      g.fillStyle = 'rgba(235,120,110,0.12)';
-      g.beginPath(); g.ellipse(520, 580, 240, 170, 0, 0, TAU); g.fill();
-      sheen(g, 380, 360, 200, 120, 0.22);
-      g.strokeStyle = hexA(tone.line, 0.4); g.lineWidth = 8; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(870, 640); g.bezierCurveTo(910, 760, 870, 860, 790, 930); g.stroke();
-      g.fillStyle = hexA(tone.line, 0.75);
-      for (let i = 0; i < 9; i++) { g.beginPath(); g.ellipse(170 + i * 42, 75 - Math.sin((i / 8) * Math.PI) * 32, 26, 7, -0.2 + i * 0.05, 0, TAU); g.fill(); }
-    } else if (S.sceneId === 'hand' || S.sceneId === 'foot' || S.sceneId === 'toe') {
-      g.save(); g.shadowColor = 'rgba(40,30,25,0.3)'; g.shadowBlur = 30; g.shadowOffsetY = 14;
-      g.fillStyle = tone.base; sc.parts.forEach((p) => g.fill(p)); g.restore();
-      outlineFill(g, sc.parts, tone.base, tone.line, 9);
-      g.save(); g.clip(sc.mask);
-      const shade = g.createLinearGradient(200, 0, 800, 0);
-      shade.addColorStop(0, hexA(tone.deep, 0.5)); shade.addColorStop(0.5, 'rgba(255,255,255,0.06)'); shade.addColorStop(1, hexA(tone.deep, 0.5));
-      g.fillStyle = shade; g.fillRect(0, 0, 1000, 1000);
-      g.restore();
-      drawPores(g, sc.mask, tone, 900, seed + 17);
-      g.strokeStyle = hexA(tone.line, 0.45); g.lineWidth = 4; g.lineCap = 'round';
-      if (S.sceneId === 'hand') {
-        [[350, 420], [462, 380], [575, 410], [679, 470]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 22, 1.1 * Math.PI, 1.9 * Math.PI); g.stroke(); });
-      } else if (S.sceneId === 'foot') {
-        g.beginPath(); g.arc(535, 900, 120, 1.15 * Math.PI, 1.85 * Math.PI); g.stroke();
-      } else {
-        for (const y of [600, 630, 662]) { g.beginPath(); g.moveTo(360, y); g.quadraticCurveTo(500, y - 22, 640, y); g.stroke(); }
-      }
-      g.save(); g.clip(sc.mask);
-      sheen(g, 430, 420, 120, 260, 0.16);
-      g.restore();
-      sc.nailParts.forEach((p, n) => {
-        const [x, y, w, h] = sc.nailBoxes[n] || [0, 0, 1000, 1000];
-        const ng = g.createLinearGradient(0, y, 0, y + h);
-        ng.addColorStop(0, '#fbf3ea'); ng.addColorStop(0.22, '#f7dccf'); ng.addColorStop(1, '#eebfb2');
-        g.fillStyle = ng; g.fill(p);
-        g.save(); g.clip(p);
-        sheen(g, x + w * 0.36, y + h * 0.5, w * 0.14, h * 0.32, 0.55);
-        g.fillStyle = 'rgba(255,255,255,0.35)';
-        g.beginPath(); g.ellipse(x + w / 2, y + h * 1.02, w * 0.32, h * 0.18, 0, 0, TAU); g.fill();
-        g.restore();
-        g.strokeStyle = hexA(tone.line, 0.7); g.lineWidth = 4; g.stroke(p);
-      });
-    } else if (S.sceneId === 'sneaker') {
-      g.save(); g.shadowColor = 'rgba(40,25,15,0.35)'; g.shadowBlur = 30; g.shadowOffsetY = 16;
-      sc.parts.forEach((p) => { g.fillStyle = '#eef1f5'; g.fill(p); }); g.restore();
-      outlineFill(g, [sc.parts[0]], '#eef1f5', '#3c4250', 9);
-      outlineFill(g, [sc.parts[1]], '#fafafa', '#3c4250', 9);
-      g.save(); g.clip(sc.parts[1]); g.fillStyle = '#d9d2c3'; g.fillRect(100, 760, 840, 50); g.restore();
-      g.strokeStyle = theme.dark ? '#7f86d6' : '#e07a6b'; g.lineWidth = 22; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(260, 600); g.bezierCurveTo(420, 640, 560, 600, 760, 560); g.stroke();
-      g.strokeStyle = '#3c4250'; g.lineWidth = 7;
-      for (let i = 0; i < 5; i++) { const x = 470 + i * 52; g.beginPath(); g.moveTo(x, 420 + i * 18); g.lineTo(x + 40, 470 + i * 18); g.stroke(); }
-      g.lineWidth = 5; g.beginPath(); g.moveTo(720, 525); g.bezierCurveTo(780, 600, 800, 660, 800, 700); g.stroke();
-      g.save(); g.clip(sc.parts[0]);
-      g.fillStyle = 'rgba(40,50,70,0.06)';
-      for (let y = 360; y < 710; y += 13) for (let x = 120 + ((y / 13) % 2) * 6; x < 910; x += 13) { g.beginPath(); g.arc(x, y, 2.2, 0, TAU); g.fill(); }
-      sheen(g, 420, 470, 220, 70, 0.35);
-      g.restore();
-      g.strokeStyle = 'rgba(60,66,80,0.45)'; g.lineWidth = 3; g.setLineDash([10, 8]);
-      g.beginPath(); g.moveTo(160, 676); g.lineTo(895, 676); g.stroke(); g.setLineDash([]);
-    } else if (S.sceneId === 'pan') {
-      g.save(); g.shadowColor = 'rgba(30,20,10,0.4)'; g.shadowBlur = 40; g.shadowOffsetY = 20;
-      const handle = new Path2D(); handle.moveTo(745, 720); handle.lineTo(780, 690); handle.lineTo(975, 885); handle.lineTo(940, 920); handle.closePath();
-      g.fillStyle = '#2b2b2f'; g.fill(handle);
-      g.fillStyle = '#4a4d55'; g.beginPath(); g.arc(470, 470, 400, 0, TAU); g.fill(); g.restore();
-      const gr = g.createRadialGradient(400, 380, 50, 470, 470, 350);
-      gr.addColorStop(0, '#4b4f57'); gr.addColorStop(1, '#25272c');
-      g.fillStyle = gr; g.fill(sc.parts[0]);
-      g.save(); g.clip(sc.parts[0]);
-      for (let r = 20; r < 345; r += 6) { g.strokeStyle = r % 12 ? 'rgba(255,255,255,0.025)' : 'rgba(0,0,0,0.05)'; g.lineWidth = 3; g.beginPath(); g.arc(470, 470, r, 0, TAU); g.stroke(); }
-      sheen(g, 360, 330, 170, 90, 0.16);
-      g.restore();
-      g.strokeStyle = 'rgba(255,255,255,0.15)'; g.lineWidth = 10; g.beginPath(); g.arc(470, 470, 372, 3.6, 5.2); g.stroke();
-      g.strokeStyle = '#1b1c20'; g.lineWidth = 6; g.beginPath(); g.arc(470, 470, 400, 0, TAU); g.stroke();
-    } else if (S.sceneId === 'ogre') {
-      const p = sc.parts[0];
-      g.save(); g.shadowColor = 'rgba(30,40,20,0.35)'; g.shadowBlur = 40; g.shadowOffsetY = 16;
-      const gr = g.createRadialGradient(500, 420, 80, 500, 520, 640);
-      gr.addColorStop(0, tone.base); gr.addColorStop(1, tone.deep);
-      g.fillStyle = gr; g.fill(p); g.restore();
-      drawPores(g, p, tone, 2600, seed + 21);
-      g.save(); g.clip(p);
-      g.strokeStyle = hexA(tone.line, 0.35); g.lineWidth = 16; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(500, 50); g.bezierCurveTo(488, 380, 512, 660, 500, 970); g.stroke();
-      g.lineWidth = 8;
-      g.beginPath(); g.arc(300, 300, 170, 0.5, 2.3); g.stroke();
-      g.beginPath(); g.arc(700, 300, 170, 0.84, 2.64); g.stroke();
-      const rng = mulberry32(seed + 5);
-      for (let i = 0; i < 10; i++) {
-        const x = 80 + rng() * 840, y = 80 + rng() * 840, r = 8 + rng() * 11;
-        const wg = g.createRadialGradient(x - r * 0.35, y - r * 0.35, 1, x, y, r);
-        wg.addColorStop(0, '#d2e6b0'); wg.addColorStop(1, tone.line);
-        g.fillStyle = wg; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
-      }
-      sheen(g, 360, 260, 260, 150, 0.2);
-      g.restore();
-      g.strokeStyle = tone.line; g.lineWidth = 7; g.stroke(p);
-    } else if (S.sceneId === 'eye') {
-      const outer = sc.parts[0], scl = sc.sclera;
-      g.save(); g.shadowColor = 'rgba(40,20,20,0.3)'; g.shadowBlur = 30; g.fillStyle = tone.base; g.fill(outer); g.restore();
-      drawPores(g, outer, tone, 900, seed + 31);
-      g.strokeStyle = hexA(tone.line, 0.55); g.lineWidth = 7; g.lineCap = 'round';
-      g.beginPath(); g.moveTo(150, 420); g.bezierCurveTo(330, 245, 670, 245, 850, 420); g.stroke();
-      const sg = g.createRadialGradient(500, 480, 60, 500, 500, 360);
-      sg.addColorStop(0, '#fffdf9'); sg.addColorStop(0.75, '#f6ece6'); sg.addColorStop(1, '#e8b6ad');
-      g.fillStyle = sg; g.fill(scl);
-      g.save(); g.clip(scl);
-      const rng = mulberry32(seed + 9);
-      g.strokeStyle = 'rgba(200,55,55,0.45)'; g.lineWidth = 2.2;
-      for (let i = 0; i < 16; i++) {
-        const side = rng() < 0.5 ? -1 : 1, x0 = 500 + side * (330 + rng() * 40), y0 = 440 + rng() * 120;
-        g.beginPath(); g.moveTo(x0, y0);
-        g.bezierCurveTo(x0 - side * 60, y0 + rng() * 40 - 20, x0 - side * 100, y0 + rng() * 60 - 30, x0 - side * (120 + rng() * 60), y0 + rng() * 80 - 40);
-        g.stroke();
-      }
-      const hues = [['#6fbf98', '#1f5e47'], ['#6a9de0', '#1d3f7a'], ['#d39a45', '#6b4214'], ['#a77ae0', '#432477']];
-      const hc = hues[Math.floor(rng() * hues.length)];
-      const ig = g.createRadialGradient(500, 500, 30, 500, 500, 130);
-      ig.addColorStop(0, hc[0]); ig.addColorStop(1, hc[1]);
-      g.fillStyle = ig; g.beginPath(); g.arc(500, 500, 128, 0, TAU); g.fill();
-      g.strokeStyle = 'rgba(255,255,255,0.18)'; g.lineWidth = 2;
-      for (let a = 0; a < TAU; a += 0.12) { g.beginPath(); g.moveTo(500 + Math.cos(a) * 60, 500 + Math.sin(a) * 60); g.lineTo(500 + Math.cos(a + 0.05) * 122, 500 + Math.sin(a + 0.05) * 122); g.stroke(); }
-      g.strokeStyle = 'rgba(0,0,0,0.45)'; g.lineWidth = 6; g.beginPath(); g.arc(500, 500, 128, 0, TAU); g.stroke();
-      g.fillStyle = '#0d0d10'; g.beginPath(); g.arc(500, 500, 56, 0, TAU); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.85)'; g.beginPath(); g.ellipse(462, 458, 22, 15, -0.5, 0, TAU); g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.4)'; g.beginPath(); g.arc(540, 545, 9, 0, TAU); g.fill();
-      const ls = g.createLinearGradient(0, 335, 0, 430);
-      ls.addColorStop(0, 'rgba(60,30,25,0.35)'); ls.addColorStop(1, 'rgba(60,30,25,0)');
-      g.fillStyle = ls; g.fillRect(0, 330, 1000, 110);
-      g.restore();
-      g.strokeStyle = hexA(tone.line, 0.9); g.lineWidth = 6; g.stroke(scl);
-      g.strokeStyle = '#2a1c18'; g.lineWidth = 5;
-      for (let i = 1; i < 16; i++) {
-        const t = i / 16, x = 175 + 650 * t, y = 500 - 4 * t * (1 - t) * 124;
-        g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (t - 0.5) * 50, y - 40, x + (t - 0.5) * 110, y - 62); g.stroke();
-      }
-      g.strokeStyle = tone.line; g.lineWidth = 5; g.stroke(outer);
+    g.strokeStyle = '#21140f'; g.lineWidth = 6; g.lineCap = 'round';
+    for (let i = 1; i < 18; i++) {
+      const t = i / 18, x = 175 + 650 * t, y = 500 - 4 * t * (1 - t) * 124;
+      g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + (t - 0.5) * 50, y - 40, x + (t - 0.5) * 110, y - 64); g.stroke();
+      const yl = 500 + 4 * t * (1 - t) * 124;
+      if (i % 2) { g.lineWidth = 4; g.beginPath(); g.moveTo(x, yl); g.quadraticCurveTo(x + (t - 0.5) * 30, yl + 24, x + (t - 0.5) * 60, yl + 36); g.stroke(); g.lineWidth = 6; }
     }
+    const mg = B.mat.g;
+    mg.fillStyle = matCol(MAT.sclera); mg.fill(scl);
+    mg.fillStyle = matCol(MAT.iris); mg.beginPath(); mg.arc(500, 500, 128, 0, TAU); mg.fill();
+    mg.fillStyle = matCol(MAT.dark); mg.beginPath(); mg.arc(500, 500, 54, 0, TAU); mg.fill();
+    const ig = B.ins.g; ig.fillStyle = '#fff'; ig.fill(scl); ig.strokeStyle = '#fff'; ig.lineWidth = 50; ig.stroke(scl); ig.fillStyle = '#000'; ig.beginPath(); ig.arc(500, 500, 140, 0, TAU); ig.fill();
+    S.oilZone = 0;
   }
 
-  function buildBase() {
-    if (!S || W < 2) return;
-    const c = document.createElement('canvas');
-    c.width = canvas.width; c.height = canvas.height;
+  function towelBg(B) {
+    const theme = byId(THEMES, save.equipped.bg);
+    paintBase(B, theme.towel, MAT.towel);
+    const g = B.alb.g;
+    g.fillStyle = 'rgba(255,255,255,0.35)';
+    for (let y = 0; y < 1000; y += 60) g.fillRect(0, y, 1000, 18);
+    mottle(B, 0.25, S.seed + 6);
+  }
+  function woodBg(B) {
+    paintBase(B, '#c99a68', MAT.wood);
+    const g = B.alb.g, rng = mulberry32(S.seed + 8);
+    for (let y = 0; y < 1000; y += 6) { g.fillStyle = `rgba(${90 + rng() * 40},${55 + rng() * 25},25,${0.05 + rng() * 0.1})`; g.fillRect(0, y, 1000, 3 + rng() * 4); }
+    g.strokeStyle = 'rgba(80,45,20,0.35)'; g.lineWidth = 3;
+    for (const y of [180, 420, 660, 900]) { g.beginPath(); g.moveTo(0, y); g.lineTo(1000, y); g.stroke(); }
+    mottle(B, 0.3, S.seed + 7);
+  }
+  function limb(B, shapes, nails, nailBoxes, creases, tone) {
+    const fill = (g) => shapes.forEach((p) => g.fill(p));
+    addPillow(B, fill, 0.62, 34);
+    addPillow(B, (g) => nails.forEach((p) => g.fill(p)), 0.07, 5, false);
+    if (creases) addPillow(B, (g) => { g.lineWidth = 7; g.lineCap = 'round'; creases(g); }, -0.035, 3, false);
+    const g = B.alb.g;
+    g.save();
+    const clip = new Path2D(); shapes.forEach((p) => clip.addPath(p));
+    g.clip(clip);
+    const grd = g.createLinearGradient(150, 0, 850, 0); grd.addColorStop(0, tone.deep); grd.addColorStop(0.5, tone.base); grd.addColorStop(1, tone.deep);
+    g.fillStyle = grd; g.fillRect(0, 0, 1000, 1000);
+    g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 0.55; g.drawImage(makeNoise(160, 160, S.seed + 12, false), 0, 0, 1000, 1000);
+    g.restore();
+    if (creases) { g.strokeStyle = hexA(tone.line, 0.4); g.lineWidth = 4; creases(g); }
+    nails.forEach((p, n) => {
+      const [x, y, w, h] = nailBoxes[n];
+      const ng = g.createLinearGradient(0, y, 0, y + h);
+      ng.addColorStop(0, '#fbf1e6'); ng.addColorStop(0.22, '#f5d6c8'); ng.addColorStop(1, '#ebb9ab');
+      g.fillStyle = ng; g.fill(p);
+    });
+    B.mat.g.fillStyle = matCol(MAT.skin); shapes.forEach((p) => B.mat.g.fill(p));
+    B.mat.g.fillStyle = matCol(MAT.nail); nails.forEach((p) => B.mat.g.fill(p));
+    B.ins.g.fillStyle = '#fff'; shapes.forEach((p) => B.ins.g.fill(p));
+  }
+  function geoHand(B) {
+    towelBg(B);
+    const shapes = [];
+    [[300, 170, 100, 450], [410, 110, 105, 510], [525, 150, 100, 470], [635, 250, 88, 370]].forEach(([x, y, w, h]) => shapes.push(roundRectPath(new Path2D(), x, y, w, h, 50)));
+    shapes.push(roundRectPath(new Path2D(), 290, 520, 440, 470, 120));
+    const th = new Path2D(); th.ellipse(215, 610, 62, 150, -0.6, 0, TAU); shapes.push(th);
+    const nails = [], boxes = [[318, 185, 64, 92], [430, 125, 66, 96], [543, 165, 64, 92], [650, 265, 58, 82], [134, 474, 68, 96]];
+    boxes.slice(0, 4).forEach(([x, y, w, h]) => nails.push(roundRectPath(new Path2D(), x, y, w, h, 30)));
+    const tn = new Path2D(); tn.ellipse(168, 522, 34, 48, -0.6, 0, TAU); nails.push(tn);
+    limb(B, shapes, nails, boxes, (g) => { [[350, 420], [462, 380], [575, 410], [679, 470]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 22, 1.1 * Math.PI, 1.9 * Math.PI); g.stroke(); }); }, sceneTone());
+  }
+  function geoFoot(B) {
+    towelBg(B);
+    const shapes = [], nails = [], boxes = [];
+    const body = new Path2D(); body.ellipse(535, 640, 215, 330, 0.05, 0, TAU); shapes.push(body);
+    [[372, 250, 80, 95, -0.2], [500, 205, 52, 62, 0], [590, 215, 46, 55, 0.05], [668, 252, 40, 48, 0.12], [735, 310, 36, 43, 0.2]]
+      .forEach(([x, y, rx, ry, a]) => { const t = new Path2D(); t.ellipse(x, y, rx, ry, a, 0, TAU); shapes.push(t); });
+    [[372, 208, 46, 44, -0.2], [500, 178, 28, 28, 0], [590, 192, 24, 25, 0.05], [668, 232, 21, 22, 0.12], [735, 292, 18, 19, 0.2]]
+      .forEach(([x, y, rx, ry, a]) => { const t = new Path2D(); t.ellipse(x, y, rx, ry, a, 0, TAU); nails.push(t); boxes.push([x - rx, y - ry, rx * 2, ry * 2]); });
+    limb(B, shapes, nails, boxes, (g) => { g.beginPath(); g.arc(535, 900, 120, 1.15 * Math.PI, 1.85 * Math.PI); g.stroke(); }, sceneTone());
+  }
+  function geoToe(B) {
+    towelBg(B);
+    const shapes = [roundRectPath(new Path2D(), 300, 110, 400, 900, 200)];
+    const nails = [roundRectPath(new Path2D(), 362, 160, 276, 280, 120)];
+    limb(B, shapes, nails, [[362, 160, 276, 280]], (g) => { for (const y of [600, 630, 662]) { g.beginPath(); g.moveTo(360, y); g.quadraticCurveTo(500, y - 22, 640, y); g.stroke(); } }, sceneTone());
+  }
+  function sneakerUpper() {
+    const up = new Path2D();
+    up.moveTo(150, 705); up.bezierCurveTo(130, 560, 165, 430, 255, 380); up.lineTo(335, 360);
+    up.bezierCurveTo(385, 425, 455, 430, 505, 398); up.bezierCurveTo(565, 420, 645, 470, 725, 520);
+    up.bezierCurveTo(825, 560, 905, 615, 905, 705); up.closePath();
+    return up;
+  }
+  function geoSneaker(B) {
+    woodBg(B);
+    const up = sneakerUpper(), sole = roundRectPath(new Path2D(), 110, 690, 810, 105, 48);
+    addPillow(B, (g) => g.fill(up), 0.55, 30);
+    addPillow(B, (g) => g.fill(sole), 0.32, 9);
+    addPillow(B, (g) => { g.lineWidth = 9; g.lineCap = 'round'; for (let i = 0; i < 5; i++) { const x = 470 + i * 52; g.beginPath(); g.moveTo(x, 420 + i * 18); g.lineTo(x + 40, 470 + i * 18); g.stroke(); } }, 0.06, 2, false);
+    const g = B.alb.g, theme = byId(THEMES, save.equipped.bg);
+    g.fillStyle = '#eceff3'; g.fill(up);
+    g.fillStyle = '#fafafa'; g.fill(sole);
+    g.save(); g.clip(sole); g.fillStyle = '#d9d0bd'; g.fillRect(100, 760, 840, 50); g.restore();
+    g.strokeStyle = theme.dark ? '#7f86d6' : '#e07a6b'; g.lineWidth = 22; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(260, 600); g.bezierCurveTo(420, 640, 560, 600, 760, 560); g.stroke();
+    g.strokeStyle = '#3c4250'; g.lineWidth = 7;
+    for (let i = 0; i < 5; i++) { const x = 470 + i * 52; g.beginPath(); g.moveTo(x, 420 + i * 18); g.lineTo(x + 40, 470 + i * 18); g.stroke(); }
+    g.strokeStyle = 'rgba(60,66,80,0.5)'; g.lineWidth = 3; g.setLineDash([10, 8]); g.beginPath(); g.moveTo(160, 676); g.lineTo(895, 676); g.stroke(); g.setLineDash([]);
+    B.mat.g.fillStyle = matCol(MAT.fabric); B.mat.g.fill(up);
+    B.mat.g.fillStyle = matCol(MAT.rubber); B.mat.g.fill(sole);
+    B.ins.g.fillStyle = '#fff'; B.ins.g.fill(up); B.ins.g.fill(sole);
+  }
+  function geoPan(B) {
+    woodBg(B);
+    const outer = new Path2D(); outer.arc(470, 470, 400, 0, TAU);
+    const inner = new Path2D(); inner.arc(470, 470, 345, 0, TAU);
+    const handle = new Path2D(); handle.moveTo(745, 720); handle.lineTo(780, 690); handle.lineTo(975, 885); handle.lineTo(940, 920); handle.closePath();
+    addPillow(B, (g) => g.fill(handle), 0.22, 10);
+    addPillow(B, (g) => g.fill(outer), 0.4, 16, false);
+    addVolume(B, 470, 470, 350, 350, -0.18, 0, 0.5);
+    const g = B.alb.g;
+    g.fillStyle = '#2a2a2e'; g.fill(handle);
+    g.fillStyle = '#55585f'; g.fill(outer);
+    const gr = g.createRadialGradient(420, 400, 40, 470, 470, 350); gr.addColorStop(0, '#5a5e66'); gr.addColorStop(1, '#2c2e33');
+    g.fillStyle = gr; g.fill(inner);
+    B.mat.g.fillStyle = matCol(MAT.metal); B.mat.g.fill(outer);
+    B.mat.g.fillStyle = matCol(MAT.rubber); B.mat.g.fill(handle);
+    B.ins.g.fillStyle = '#fff'; B.ins.g.fill(inner);
+    S.panCenter = [470, 470];
+  }
+
+  // --- Construye la superficie completa del caso ---
+  function buildSurface() {
+    const T = S.T, B = makeBuilder(T);
+    ({ nose: geoNose, back: geoBack, eye: geoEye, hand: geoHand, foot: geoFoot, toe: geoToe, sneaker: geoSneaker, pan: geoPan })[S.caseId](B);
+    const HS = 120 * B.ts, real = set01('realism');
+    const Hh = B.H;
+    for (let i = 0; i < Hh.length; i++) Hh[i] *= HS;
+    // Materiales, área de trabajo y albedo
+    const md = B.mat.c.getContext('2d').getImageData(0, 0, T, T).data;
+    const idd = B.ins.c.getContext('2d').getImageData(0, 0, T, T).data;
+    const ad = B.alb.c.getContext('2d').getImageData(0, 0, T, T).data;
+    const M = new Uint8Array(T * T), INS = new Uint8Array(T * T), A = new Uint8ClampedArray(T * T * 3);
+    for (let i = 0; i < T * T; i++) {
+      M[i] = clamp(Math.round(md[i * 4] / 20), 0, 9);
+      INS[i] = idd[i * 4] > 127 ? 1 : 0;
+      A[i * 3] = ad[i * 4]; A[i * 3 + 1] = ad[i * 4 + 1]; A[i * 3 + 2] = ad[i * 4 + 2];
+    }
+    // Microrrelieve por material
+    const fine = readGray(makeNoise(T, T, S.seed + 31, true));
+    const rng = mulberry32(S.seed + 41);
+    const pc = S.panCenter;
+    for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
+      const i = y * T + x, m = M[i], n = fine[i] - 0.5;
+      if (m === MAT.skin) Hh[i] += n * (0.4 + 1.0 * real);
+      else if (m === MAT.towel) Hh[i] += (rng() - 0.5) * 1.1 + n * 2.2;
+      else if (m === MAT.fabric) Hh[i] += Math.sin(x * 0.9) * Math.sin(y * 0.9) * 0.7 + n * 0.4;
+      else if (m === MAT.wood) Hh[i] += n * 1.2 + Math.sin(y * 0.35 + n * 3) * 0.25;
+      else if (m === MAT.metal && pc) Hh[i] += Math.sin(Math.hypot(x - pc[0] * B.ts, y - pc[1] * B.ts) * 1.4) * 0.12 + n * 0.1;
+      else if (m === MAT.rubber) Hh[i] += n * 0.5;
+      else if (m === MAT.sclera || m === MAT.iris) Hh[i] += n * 0.15;
+    }
+    // Poros con profundidad
+    if (S.kind === 'skin' || SCENES[S.caseId].skin || S.caseId === 'eye') {
+      const dens = (S.client ? S.client.pores : 1) * (0.4 + 1.2 * set01('pores'));
+      const count = Math.round(T * T / 260 * dens);
+      for (let k = 0; k < count; k++) {
+        const x = 2 + Math.floor(rng() * (T - 4)), y = 2 + Math.floor(rng() * (T - 4)), i = y * T + x;
+        if (M[i] !== MAT.skin) continue;
+        const onZone = INS[i] ? 1.25 : 0.8;
+        const r = (0.5 + rng() * 0.9) * onZone * (T / 768);
+        const R = Math.ceil(r + 1);
+        for (let yy = -R; yy <= R; yy++) for (let xx = -R; xx <= R; xx++) {
+          const d = Math.hypot(xx, yy) / r;
+          if (d >= 1) continue;
+          const j = (y + yy) * T + (x + xx);
+          Hh[j] -= (1 - d * d) * (0.7 + 0.9 * real) * onZone;
+          const f = 1 - (1 - d) * 0.1 * onZone;
+          A[j * 3] *= f; A[j * 3 + 1] *= f; A[j * 3 + 2] *= f;
+        }
+      }
+      // Vellos finos
+      const hairs = Math.round(T * T / 9000 * (0.3 + set01('hair')));
+      for (let k = 0; k < hairs; k++) {
+        let x = rng() * T, y = rng() * T;
+        const a = rng() * TAU, len = (4 + rng() * 6) * (T / 768);
+        for (let s = 0; s < len; s++) {
+          const j = Math.floor(y) * T + Math.floor(x);
+          if (j > 0 && j < T * T && M[j] === MAT.skin) { A[j * 3] *= 0.86; A[j * 3 + 1] *= 0.84; A[j * 3 + 2] *= 0.82; }
+          x += Math.cos(a); y += Math.sin(a);
+        }
+      }
+    }
+    S.H = Hh; S.D = new Float32Array(T * T); S.M = M; S.ins = INS; S.A = A;
+    S.red = new Float32Array(GR * GR); S.oil = new Float32Array(GR * GR); S.wet = new Float32Array(GR * GR); S.warm = new Float32Array(GR * GR);
+    // Grasa inicial (zona T)
+    const oilBase = (S.client ? S.client.oil : 0.4) * (0.3 + 0.9 * set01('sebum'));
+    for (let gy = 0; gy < GR; gy++) for (let gx = 0; gx < GR; gx++) {
+      const x = Math.floor(((gx + 0.5) / GR) * T), y = Math.floor(((gy + 0.5) / GR) * T);
+      const m = M[y * T + x];
+      S.oil[gy * GR + gx] = m === MAT.skin ? oilBase * (INS[y * T + x] ? 1 : 0.45) * (S.oilZone == null ? 0.4 : S.oilZone || 0.3) : 0;
+    }
+    S.lit = document.createElement('canvas'); S.lit.width = T; S.lit.height = T;
+    S.litCtx = S.lit.getContext('2d');
+    S.litImg = S.litCtx.createImageData(T, T);
+    S.hbuf = new Float32Array(1);
+    setLight(CAM.light, false);
+  }
+
+  function setLight(idx, relight = true) {
+    CAM.light = idx;
+    const L = LIGHTS[idx].L, n = Math.hypot(L[0], L[1], L[2]);
+    S.L = [L[0] / n, L[1] / n, L[2] / n];
+    const hx = S.L[0], hy = S.L[1], hz = S.L[2] + 1, hn = Math.hypot(hx, hy, hz);
+    S.Hv = [hx / hn, hy / hn, hz / hn];
+    if (relight) { S.fullY = 0; }
+  }
+
+  // Texturas para limpieza: escamas de costra, burbujas y grano
+  function buildCleanTextures() {
+    const T = S.T, rng = mulberry32(S.seed + 51);
+    const c = document.createElement('canvas'); c.width = T; c.height = T;
     const g = c.getContext('2d');
-    g.setTransform(DPR, 0, 0, DPR, 0, 0);
-    drawBackground(g);
-    g.save(); g.translate(OX, OY); g.scale(K, K);
-    drawScene(g);
-    g.restore();
-    baseLayer = c;
+    g.fillStyle = '#000'; g.fillRect(0, 0, T, T);
+    const n = Math.round((T * T) / 70);
+    for (let k = 0; k < n; k++) {
+      const x = rng() * T, y = rng() * T, r = (2 + rng() * 5) * (T / 768);
+      const v = 120 + rng() * 135;
+      g.fillStyle = `rgb(${v},${v},${v})`;
+      g.beginPath();
+      for (let j = 0; j < 6; j++) { const a = (j / 6) * TAU + rng() * 0.6, q = r * (0.6 + rng() * 0.6); if (j) g.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); else g.moveTo(x + Math.cos(a) * q, y + Math.sin(a) * q); }
+      g.closePath(); g.fill();
+    }
+    S.FLAKE = readGray(c);
+    g.fillStyle = '#000'; g.fillRect(0, 0, T, T);
+    const nb = Math.round((T * T) / 55);
+    for (let k = 0; k < nb; k++) {
+      const x = rng() * T, y = rng() * T, r = (1.2 + rng() * rng() * 6) * (T / 768);
+      const gr = g.createRadialGradient(x - r * 0.3, y - r * 0.3, 0, x, y, r);
+      gr.addColorStop(0, '#fff'); gr.addColorStop(0.7, '#bbb'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
+    }
+    S.BUB = readGray(c);
+    const gn = readGray(makeNoise(T, T, S.seed + 52, true));
+    for (let i = 0; i < gn.length; i++) gn[i] = 0.65 + gn[i] * 0.7;
+    S.GRAIN = gn;
+  }
+
+  // --- Iluminación por píxel (solo en las zonas que cambian) ---
+  function markDirtyV(vx, vy, rv) {
+    if (!S || !S.ts) return;
+    const ts = S.ts;
+    markDirtyT((vx - rv) * ts, (vy - rv) * ts, (vx + rv) * ts, (vy + rv) * ts);
+  }
+  function markDirtyT(x0, y0, x1, y1) {
+    const d = S.dirty;
+    if (!d) S.dirty = [x0, y0, x1, y1];
+    else { d[0] = Math.min(d[0], x0); d[1] = Math.min(d[1], y0); d[2] = Math.max(d[2], x1); d[3] = Math.max(d[3], y1); }
+  }
+
+  function relightRect(x0, y0, x1, y1) {
+    const T = S.T;
+    x0 = Math.max(1, Math.floor(x0)); y0 = Math.max(1, Math.floor(y0));
+    x1 = Math.min(T - 2, Math.ceil(x1)); y1 = Math.min(T - 2, Math.ceil(y1));
+    if (x1 < x0 || y1 < y0) return;
+    const w = x1 - x0 + 3, h = y1 - y0 + 3;
+    if (S.hbuf.length < w * h) S.hbuf = new Float32Array(Math.ceil(w * h * 1.3));
+    const hb = S.hbuf, Hh = S.H, D = S.D, clean = S.kind === 'clean' && S.dirt;
+    const ts = S.ts, crustAmp = 9 * (T / 768), foamAmp = 4.5 * (T / 768);
+    const dirt = S.dirt, FL = S.FLAKE, BU = S.BUB;
+    for (let yy = 0; yy < h; yy++) {
+      const y = y0 - 1 + yy, v = y / T;
+      for (let xx = 0; xx < w; xx++) {
+        const x = x0 - 1 + xx, i = y * T + x;
+        let hv = Hh[i] + D[i];
+        if (clean) {
+          const u = x / T;
+          const c = sg(dirt.crust, GC, u, v);
+          if (c > 0.01) hv += Math.min(1, c * 1.3) * FL[i] * crustAmp;
+          const f = sg(dirt.foam, GC, u, v);
+          if (f > 0.01) hv += f * BU[i] * foamAmp;
+        }
+        hb[yy * w + xx] = hv;
+      }
+    }
+    const out = S.litImg.data, A = S.A, M = S.M, L = S.L, Hv = S.Hv;
+    const real = set01('realism'), shineK = 0.35 + 1.3 * set01('shine');
+    const aoK = 0.03 + 0.09 * real, sssK = 0.5 + 0.8 * real;
+    const pal = clean ? S.palRgb : null;
+    for (let y = y0; y <= y1; y++) {
+      const v = y / T;
+      for (let x = x0; x <= x1; x++) {
+        const bi = (y - y0 + 1) * w + (x - x0 + 1);
+        const hc = hb[bi], hl = hb[bi - 1], hr = hb[bi + 1], hu = hb[bi - w], hd = hb[bi + w];
+        let nx = hl - hr, ny = hu - hd;
+        const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
+        nx *= inv; ny *= inv; const nz = inv;
+        const dif = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+        const cav = hl + hr + hu + hd - 4 * hc;
+        let ao = 1 - cav * aoK; ao = ao < 0.5 ? 0.5 : ao > 1.15 ? 1.15 : ao;
+        const i = y * T + x, m = M[i], u = x / T;
+        let r = A[i * 3], g = A[i * 3 + 1], b = A[i * 3 + 2];
+        let spec = MSPEC[m];
+        let gloss = 0.25;
+        const red = sg(S.red, GR, u, v);
+        if (red > 0.004) { const k = red * 0.6; r += (205 - r) * k; g += (68 - g) * k; b += (62 - b) * k; }
+        const wet = sg(S.wet, GR, u, v);
+        if (m === MAT.skin) gloss += sg(S.oil, GR, u, v) * 1.6;
+        if (wet > 0.01) { gloss += wet * 1.4; const k = 1 - wet * 0.08; r *= k; g *= k; b *= k; }
+        if (clean) {
+          const gr = S.GRAIN[i];
+          const st = sg(dirt.stain, GC, u, v), md = sg(dirt.mud, GC, u, v), du = sg(dirt.dust, GC, u, v);
+          const cr = sg(dirt.crust, GC, u, v), fo = sg(dirt.foam, GC, u, v), sh = sg(dirt.shine, GC, u, v);
+          let a;
+          if (st > 0.01) { a = Math.min(1, st * 0.8 * gr); r += (pal.stain[0] - r) * a; g += (pal.stain[1] - g) * a; b += (pal.stain[2] - b) * a; }
+          if (md > 0.01) { a = Math.min(1, md * 1.05 * gr); r += (pal.mud[0] * gr - r) * a; g += (pal.mud[1] * gr - g) * a; b += (pal.mud[2] * gr - b) * a; spec *= 1 - a * 0.7; }
+          if (du > 0.01) { a = Math.min(1, du * 0.8 * gr); r += (pal.dust[0] - r) * a; g += (pal.dust[1] - g) * a; b += (pal.dust[2] - b) * a; spec *= 1 - a * 0.8; }
+          if (cr > 0.02) {
+            const fl = FL[i];
+            a = Math.min(1, cr * 1.5) * (fl > 0.2 ? 1 : 0.55);
+            const c0 = pal.crust[0], c1 = pal.crust[1];
+            const cr0 = c0[0] + (c1[0] - c0[0]) * fl, cg0 = c0[1] + (c1[1] - c0[1]) * fl, cb0 = c0[2] + (c1[2] - c0[2]) * fl;
+            r += (cr0 - r) * a; g += (cg0 - g) * a; b += (cb0 - b) * a; spec *= 1 - a * 0.85;
+          }
+          if (fo > 0.01) { a = Math.min(1, fo * (0.55 + BU[i] * 0.6)); r += (250 - r) * a; g += (252 - g) * a; b += (255 - b) * a; gloss += fo * 1.2; }
+          if (sh > 0.01) { gloss += sh * 1.6; spec = Math.max(spec, MSPEC[m] + sh * 0.5); }
+        }
+        let shade = (0.47 + 0.66 * dif) * ao;
+        let R = r * shade, G = g * shade, Bc = b * shade;
+        if (MSSS[m] > 0) { const s = (1 - dif) * MSSS[m] * sssK; R += s * 26; G += s * 6; Bc += s * 3; }
+        const nh = nx * Hv[0] + ny * Hv[1] + nz * Hv[2];
+        if (nh > 0) {
+          const sp = spec * gloss * shineK;
+          if (sp > 0.004) {
+            const p = Math.pow(nh, MSHIN[m]) * sp * 255;
+            if (m === MAT.metal) { R += p * (0.6 + r / 400); G += p * (0.6 + g / 400); Bc += p * (0.6 + b / 400); }
+            else { R += p; G += p; Bc += p; }
+          }
+        }
+        const o = i * 4;
+        out[o] = R; out[o + 1] = G; out[o + 2] = Bc; out[o + 3] = 255;
+      }
+    }
+    S.litCtx.putImageData(S.litImg, 0, 0, x0, y0, x1 - x0 + 1, y1 - y0 + 1);
+  }
+
+  function processLighting() {
+    if (!S || !S.lit) return;
+    const T = S.T;
+    if (S.fullY != null && S.fullY < T) {
+      const rows = Math.max(8, Math.ceil(70000 / T));
+      relightRect(0, S.fullY, T - 1, Math.min(T - 1, S.fullY + rows));
+      S.fullY += rows + 1;
+      if (S.fullY >= T) S.fullY = null;
+    }
+    if (S.dirty) {
+      const d = S.dirty; S.dirty = null;
+      const area = (d[2] - d[0]) * (d[3] - d[1]);
+      if (area > 160000) {
+        const mid = Math.floor((d[1] + d[3]) / 2);
+        relightRect(d[0], d[1], d[2], mid);
+        markDirtyT(d[0], mid, d[2], d[3]);
+      } else relightRect(d[0], d[1], d[2], d[3]);
+    }
+  }
+
+  // --- Relieve dinámico de cada tapón (cráter, presión, pústula) ---
+  function restampPlug(p) {
+    const T = S.T, ts = S.ts;
+    const R = p.r * ts * 3.4;
+    const cx = p.vx * ts, cy = p.vy * ts;
+    const x0 = Math.max(0, Math.floor(cx - R)), x1 = Math.min(T - 1, Math.ceil(cx + R));
+    const y0 = Math.max(0, Math.floor(cy - R)), y1 = Math.min(T - 1, Math.ceil(cy + R));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) S.D[y * T + x] = 0;
+    for (const q of S.imps) {
+      const qr = q.r * ts, qx = q.vx * ts, qy = q.vy * ts, QR = qr * 3.4;
+      if (qx + QR < x0 || qx - QR > x1 || qy + QR < y0 || qy - QR > y1) continue;
+      const crater = (1.2 + q.r * 0.06) * (q.state === 'gone' ? 1 - q.closed * 0.75 : 0.55) * (T / 768);
+      const dome = q.press * qr * 1.1;
+      const pus = q.type === 'white' && q.state !== 'gone' ? qr * 0.5 * (1 + q.p * 0.6) : 0;
+      for (let y = Math.max(y0, Math.floor(qy - QR)); y <= Math.min(y1, Math.ceil(qy + QR)); y++) {
+        for (let x = Math.max(x0, Math.floor(qx - QR)); x <= Math.min(x1, Math.ceil(qx + QR)); x++) {
+          const d = Math.hypot(x - qx, y - qy) / qr;
+          let v = 0;
+          if (d < 1.5) { const t = 1 - (d / 1.5) * (d / 1.5); v -= crater * t * t; }
+          if (dome > 0) v += dome * Math.exp(-(d * d) / (2 * 1.25 * 1.25));
+          if (pus > 0 && d < 1.6) v += pus * Math.exp(-(d * d) / 0.9);
+          S.D[y * T + x] += v;
+        }
+      }
+    }
+    markDirtyT(x0, y0, x1, y1);
   }
 
   // ===========================================================================
   // Sesión
   // ===========================================================================
-  const GW = 16;   // rejilla de preparación (piel)
-  const GC = 80;   // rejilla de suciedad (limpieza)
-  let S = null;
-  let screen = 'home';
-
   function chooseRandomScene() {
     const unlocked = SCENE_ORDER.filter((id) => sceneUnlocked(id));
     const pool = unlocked.length > 1 ? unlocked.filter((id) => id !== save.lastScene) : unlocked;
     return pickOne(pool);
   }
-
   function decidePattern() {
     const pm = diff().pattern;
     if (save.level < 2) return false;
@@ -883,125 +1186,90 @@
     return Math.random() < 0.12 * pm;
   }
 
-  function newSession(sceneId) {
-    sceneId = sceneId || chooseRandomScene();
-    save.lastScene = sceneId;
-    const meta = SCENES[sceneId];
+  function newSession(caseId) {
+    caseId = caseId || chooseRandomScene();
+    save.lastScene = caseId;
+    const meta = SCENES[caseId];
+    const q = save.settings.quality;
+    const T = q === 'alta' ? 1000 : q === 'ligera' ? 512 : 768;
     S = {
-      sceneId, engine: meta.engine, scene: buildScene(sceneId), seed: (Math.random() * 1e9) | 0,
-      phaseIdx: 0, phase: 'prep', tool: 'brush',
-      imps: [], marks: [], scratches: [], gel: [], particles: [], floats: [],
+      caseId, kind: meta.kind, seed: (Math.random() * 1e9) | 0, T, ts: T / 1000,
+      client: caseId === 'nose' ? pickOne(CLIENTS) : null,
+      tool: CASE_TOOLS[caseId][0], phase: 'play',
+      imps: [], residues: [], worms: [], marks: [], particles: [], floats: [], gel: [], scratches: [],
+      strip: null, stripsLeft: 2, suction: 1,
       coins: 0, combo: 0, bestCombo: 0, lastExtract: -10, time: 0, irritation: 0,
-      target: null, grab: null, pinch: null, lock: false, blocked: false,
-      prepDone: false, mainDone: false, ending: false, calmStart: 1,
+      target: null, grab: null, rgrab: null, wgrab: null, lock: false, blocked: false,
       pattern: null, patternErrors: 0, nextOrder: 1, memoUntil: 0, flashUntil: 0,
-      extracted: 0, total: 0, curZone: -1,
+      extracted: 0, removedW: 0, totalW: 0, resCreated: 0, resWiped: 0, mainDone: false,
+      wormsOut: 0, wormSnaps: 0, curZone: -1, fullY: 0, dirty: null, lotion: false, mask: false,
     };
-    baseLayer = null; crustTex = null; crustVis = null;
+    resetCam();
     showScreen('game');
     resize();
-    if (S.engine === 'skin') genSkin(); else genClean();
+    buildSurface();
+    if (S.kind === 'skin') genPlugs(); else genDirt();
     genWorms();
-    buildTextures();
-    if (S.engine === 'skin') S.total = S.imps.length + S.worms.length;
     if (decidePattern()) setupPattern();
-    buildBase();
-    el.caseChip.textContent = meta.name + (S.rareCase ? ' · caso raro' : '') + ' · ' + diff().name;
-    setPhase(0);
+    if (S.pattern && S.pattern.type === 'memory') S.memoUntil = 4;
+    el.caseChip.textContent = (S.client ? `${S.client.name} · ${S.client.desc}` : meta.name) + (S.rareCase ? ' · caso raro' : '') + ' · ' + diff().name;
+    el.pattern.classList.toggle('hidden', !S.pattern);
+    if (S.pattern) el.pattern.textContent = patternLabel();
+    el.aftercare.classList.add('hidden');
+    el.finish.textContent = 'Terminar';
+    S.fullY = null;
+    relightRect(0, 0, T - 1, T - 1);
+    S.needBefore = true;
+    renderTools();
+    renderBoostBar();
+    S.hintAt = 0;
+    if (S.rareCase) setTimeout(() => { if (S && S.phase === 'play') { toast('¡Caso raro! Algo se mueve bajo la piel'); showCatMini('shock'); } }, 1200);
   }
 
-  // --- Generación: piel ---
-  function genSkin() {
-    const lvl = save.level;
-    let count = Math.round((Math.min(7 + lvl * 2, 22) + (S.sceneId === 'cheek' ? 2 : 0)) * diff().count);
-    if (S.sceneId === 'eye') count = Math.round(count * 0.45);
-    count = clamp(count, 5, 28);
-    const weights = S.sceneId === 'nose'
-      ? [['small', 5], ['white', 1.6], ['large', 1.6 + lvl * 0.15], ['plug', 1 + lvl * 0.2]]
-      : S.sceneId === 'ogre'
-        ? [['small', 2.5], ['white', 1.5], ['large', 3], ['plug', 2.6]]
-        : S.sceneId === 'eye'
-          ? [['small', 2], ['white', 4], ['large', 0.4], ['plug', 0.4]]
-          : [['small', 3], ['white', 3.2], ['large', 1.2 + lvl * 0.1], ['plug', 0.8 + lvl * 0.2]];
-    const big = S.sceneId === 'ogre' ? 1.3 : S.sceneId === 'eye' ? 0.85 : 1;
-    const forced = ['small', 'white', 'large', 'plug'];
+  // --- Tapones de piel ---
+  function insideV(vx, vy) {
+    const x = Math.floor(vx * S.ts), y = Math.floor(vy * S.ts);
+    if (x < 0 || y < 0 || x >= S.T || y >= S.T) return false;
+    return S.ins[y * S.T + x] === 1;
+  }
+  function visibleV(vx, vy, m = 6) { const x = toSX(vx), y = toSY(vy); return x > m && x < W - m && y > m && y < H - m; }
+
+  function genPlugs() {
+    const lvl = save.level, d = diff(), c = S.client || { plugs: 1, deep: 1, white: 1 };
+    let count = Math.round((10 + Math.min(lvl, 10) * 1.6) * d.count * c.plugs);
+    if (S.caseId === 'back') count = Math.round(count * 0.85);
+    count = clamp(count, 6, 34);
+    const deepW = (0.4 + 2.2 * set01('depth')) * c.deep * (S.caseId === 'back' ? 1.5 : 1);
+    const giantW = set01('rare') * (S.caseId === 'back' ? 2.4 : 0.9);
+    const weights = [['small', 5], ['large', 2.4 + lvl * 0.1], ['white', 1.6 * c.white], ['deep', deepW], ['giant', giantW]];
+    const sizeK = (0.75 + 0.6 * set01('size')) * (S.caseId === 'back' ? 1.25 : 1);
     let tries = 0;
-    while (S.imps.length < count && tries < 4000) {
+    while (S.imps.length < count && tries < 6000) {
       tries++;
-      const type = S.imps.length < forced.length ? forced[S.imps.length] : pickWeighted(weights);
+      const type = S.imps.length === 0 ? 'large' : S.imps.length === 1 ? 'deep' : pickWeighted(weights);
       const t = TYPES[type];
-      const r = rand(t.r[0], t.r[1]) * big;
-      const vx = rand(60, 940), vy = rand(S.scene.minY, 940);
-      if (!inMask(vx, vy) || !inMask(vx + r * 1.5, vy) || !inMask(vx - r * 1.5, vy)) continue;
-      if (S.sceneId === 'eye' && (inSclera(vx, vy) || inSclera(vx, vy + r * 2) || inSclera(vx, vy - r * 2))) continue;
+      const r = rand(t.r[0], t.r[1]) * sizeK;
+      const vx = rand(40, 960), vy = rand(40, 960);
+      if (!insideV(vx, vy) || !insideV(vx + r * 1.6, vy) || !insideV(vx - r * 1.6, vy) || !insideV(vx, vy + r * 1.6)) continue;
       if (!visibleV(vx, vy, 30)) continue;
-      if (S.scene.avoid.some(([ax, ay, ar]) => dist(vx, vy, ax, ay) < ar)) continue;
-      if (S.imps.some((o) => dist(vx, vy, o.vx, o.vy) < (r + o.r) * 2.4 + 18)) continue;
-      S.imps.push({ type, vx, vy, r, progress: 0, state: 'embedded', red: 0, fade: 0, pull: 0, pullRel: 1, px: 0, py: 0, angle: rand(0, TAU), wob: rand(0, TAU), order: 0, shape: Array.from({ length: 7 }, () => rand(0.8, 1.15)) });
+      if (S.imps.some((o) => dist(vx, vy, o.vx, o.vy) < (r + o.r) * 2.2 + 10)) continue;
+      const hair = type !== 'white' && Math.random() < set01('hair') * 0.35;
+      S.imps.push({ type, vx, vy, r, p: 0, press: 0, state: 'in', red: 0, closed: 0, angle: rand(0, TAU), wob: rand(0, TAU), order: 0, hair, shape: Array.from({ length: 7 }, () => rand(0.8, 1.15)) });
     }
-    S.total = S.imps.length;
-    S.warm = new Float32Array(GW * GW);
-    S.warmMask = new Uint8Array(GW * GW);
-    let n = 0;
-    for (let gy = 0; gy < GW; gy++) for (let gx = 0; gx < GW; gx++) {
-      const vx = (gx + 0.5) * (1000 / GW), vy = (gy + 0.5) * (1000 / GW);
-      if (inMask(vx, vy) && visibleV(vx, vy)) { S.warmMask[gy * GW + gx] = 1; n++; }
-    }
-    S.warmCells = Math.max(1, n);
+    S.totalW = S.imps.reduce((s, p) => s + TYPES[p.type].coins, 0);
+    S.imps.forEach((p) => restampPlug(p));
   }
 
-  // --- Gusanos (casos raros y escenas de fantasía) ---
-  function genWorms() {
-    S.worms = []; S.wormsOut = 0; S.wormSnaps = 0; S.wgrab = null;
-    const d = diff();
-    let n = 0;
-    if (S.sceneId === 'ogre' || S.sceneId === 'toe') n = 2 + Math.round(d.count * 1.5);
-    else if (S.sceneId === 'eye') n = 3 + Math.round(d.count * 1.5);
-    else if (['nose', 'cheek', 'hand', 'foot'].includes(S.sceneId) && Math.random() < d.worms) { n = Math.random() < 0.5 ? 1 : 2; S.rareCase = true; }
-    let tries = 0;
-    while (S.worms.length < n && tries < 3000) {
-      tries++;
-      const vx = rand(80, 920), vy = rand(S.scene.minY || 80, 920);
-      if (S.sceneId === 'eye') { if (!inSclera(vx, vy) || dist(vx, vy, 500, 500) < 155) continue; }
-      else if (!inMask(vx, vy)) continue;
-      if (!visibleV(vx, vy, 40)) continue;
-      if (S.worms.some((w) => dist(vx, vy, w.vx, w.vy) < 130)) continue;
-      if (S.imps.some((o) => dist(vx, vy, o.vx, o.vy) < o.r * 2.5 + 45)) continue;
-      const big = S.sceneId === 'ogre' ? 1.35 : S.sceneId === 'eye' ? 0.8 : 1;
-      const col = S.sceneId === 'ogre' ? ['#dfe08e', '#8c9140'] : S.sceneId === 'eye' ? ['#f6ece6', '#b49a90'] : S.sceneId === 'toe' ? ['#f1d7b8', '#9b7550'] : ['#f0c4b2', '#a5705e'];
-      const ang = S.sceneId === 'eye' ? Math.atan2(vy - 500, vx - 500) + rand(-0.5, 0.5) : rand(0, TAU);
-      S.worms.push({ vx, vy, ang, r: rand(9, 12) * big, maxLen: rand(120, 170) * big, peekLen: rand(30, 46) * big, cur: 0, hidden: true, timer: rand(1, 3), state: 'in', wob: rand(0, TAU), red: 0, tension: 0, over: 0, prevL: 0, col });
-    }
-  }
-  const wormsLeft = () => (S.worms || []).filter((w) => w.state !== 'done').length;
-  function wormTip(w) { const L = w.cur * K; return [toSX(w.vx) + Math.cos(w.ang) * L, toSY(w.vy) + Math.sin(w.ang) * L]; }
-  function findWorm(x, y) {
-    let best = null, bd = Infinity;
-    for (const w of S.worms || []) {
-      if (w.state === 'done' || w.cur < w.peekLen * 0.4) continue;
-      const [tx, ty] = wormTip(w);
-      const d = Math.min(dist(x, y, tx, ty), dist(x, y, (tx + toSX(w.vx)) / 2, (ty + toSY(w.vy)) / 2));
-      if (d < w.r * K * 3 + 22 && d < bd) { bd = d; best = w; }
-    }
-    return best;
-  }
-
-  // --- Generación: limpieza (capas aleatorias sobre una rejilla) ---
-  function genClean() {
-    const pal = DIRT[S.sceneId];
+  // --- Suciedad por capas (limpieza) ---
+  function genDirt() {
+    const pal = DIRT[S.caseId];
     const N = GC * GC, cv = 1000 / GC;
     S.dirt = { dust: new Float32Array(N), mud: new Float32Array(N), crust: new Float32Array(N), stain: new Float32Array(N), foam: new Float32Array(N), shine: new Float32Array(N) };
     S.cmask = new Uint8Array(N);
-    S.grain = new Float32Array(N);
-    S.nailCell = new Uint8Array(N);
     const cells = [];
     for (let gy = 0; gy < GC; gy++) for (let gx = 0; gx < GC; gx++) {
       const i = gy * GC + gx, vx = (gx + 0.5) * cv, vy = (gy + 0.5) * cv;
-      S.grain[i] = 0.7 + Math.random() * 0.6;
-      if (inMask(vx, vy) && visibleV(vx, vy, 3)) {
-        S.cmask[i] = 1; cells.push(i);
-        if (inNails(vx, vy)) S.nailCell[i] = 1;
-      }
+      if (insideV(vx, vy) && visibleV(vx, vy, 3)) { S.cmask[i] = 1; cells.push(i); }
     }
     S.maskCount = Math.max(1, cells.length);
     const scale = (1 + Math.min(save.level - 1, 8) * 0.12) * diff().count;
@@ -1010,16 +1278,15 @@
       for (let b = 0; b < blobs; b++) {
         const c = cells[Math.floor(Math.random() * cells.length)];
         const bx = (c % GC) + 0.5, by = Math.floor(c / GC) + 0.5;
-        const R = layer === 'crust' ? rand(3, 6.5) : layer === 'dust' ? rand(7, 14) : rand(5, 10);
+        const R = layer === 'crust' ? rand(3, 7) : layer === 'dust' ? rand(7, 14) : rand(5, 11);
         const amp = layer === 'crust' ? rand(0.8, 1) : rand(0.6, 1);
-        const sub = layer === 'crust' ? 3 : 2;
-        for (let s = 0; s < sub; s++) {
-          const ox = bx + rand(-R * 0.6, R * 0.6), oy = by + rand(-R * 0.6, R * 0.6), rr = R * rand(0.6, 1);
-          for (let gy = Math.max(0, Math.floor(oy - rr)); gy <= Math.min(GC - 1, Math.ceil(oy + rr)); gy++) {
-            for (let gx = Math.max(0, Math.floor(ox - rr)); gx <= Math.min(GC - 1, Math.ceil(ox + rr)); gx++) {
+        for (let s = 0; s < (layer === 'crust' ? 3 : 2); s++) {
+          const ox = bx + rand(-R * 0.6, R * 0.6), oy = by + rand(-R * 0.6, R * 0.6), rr2 = R * rand(0.6, 1);
+          for (let gy = Math.max(0, Math.floor(oy - rr2)); gy <= Math.min(GC - 1, Math.ceil(oy + rr2)); gy++) {
+            for (let gx = Math.max(0, Math.floor(ox - rr2)); gx <= Math.min(GC - 1, Math.ceil(ox + rr2)); gx++) {
               const i = gy * GC + gx;
               if (!S.cmask[i]) continue;
-              const d = Math.hypot(gx + 0.5 - ox, gy + 0.5 - oy) / rr;
+              const d = Math.hypot(gx + 0.5 - ox, gy + 0.5 - oy) / rr2;
               if (d > 1) continue;
               const f = layer === 'crust' ? (d < 0.75 ? 1 : (1 - d) / 0.25) : 1 - d * d;
               S.dirt[layer][i] = Math.min(1, S.dirt[layer][i] + amp * f * (0.75 + Math.random() * 0.5));
@@ -1028,11 +1295,17 @@
         }
       }
     });
-    for (let i = 0; i < N; i++) if (S.nailCell[i]) S.dirt.mud[i] = Math.min(1, S.dirt.mud[i] + rand(0.55, 0.95));
+    // Mugre bajo las uñas
+    for (let i = 0; i < N; i++) {
+      if (!S.cmask[i]) continue;
+      const vx = ((i % GC) + 0.5) * cv, vy = (Math.floor(i / GC) + 0.5) * cv;
+      const tx = Math.floor(vx * S.ts), ty = Math.floor(vy * S.ts);
+      if (S.M[ty * S.T + tx] === MAT.nail) S.dirt.mud[i] = Math.min(1, S.dirt.mud[i] + rand(0.5, 0.9));
+    }
     S.initDirt = Math.max(0.001, sumDirt());
     S.initCrust = Math.max(0.001, sumLayer('crust'));
-    S.crustInit = Float32Array.from(S.dirt.crust);
     S.lastStep = 0;
+    S.palRgb = { dust: hexRgb(pal.dust), mud: hexRgb(pal.mud), stain: hexRgb(pal.stain), crust: [hexRgb(pal.crust[0]), hexRgb(pal.crust[1])] };
     let minX = GC, maxX = 0;
     for (const i of cells) { const gx = i % GC; minX = Math.min(minX, gx); maxX = Math.max(maxX, gx); }
     S.zone = new Uint8Array(N);
@@ -1040,250 +1313,162 @@
     for (const i of cells) S.zone[i] = Math.min(2, Math.floor(((i % GC) - minX) / (span / 3)));
     S.zoneMid = [0, 1, 2].map((z) => (minX + (span * (z + 0.5)) / 3) * cv);
     S.zoneHalf = (span / 6) * cv;
-    S.dirtCanvas = document.createElement('canvas'); S.dirtCanvas.width = GC; S.dirtCanvas.height = GC;
-    S.dirtCtx = S.dirtCanvas.getContext('2d'); S.dirtImg = S.dirtCtx.createImageData(GC, GC);
-    S.crustCanvas = document.createElement('canvas'); S.crustCanvas.width = GC; S.crustCanvas.height = GC;
-    S.crustCtx = S.crustCanvas.getContext('2d'); S.crustImg = S.crustCtx.createImageData(GC, GC);
-    S.dirtDirty = true;
-    S.total = 1;
+    buildCleanTextures();
   }
-
   function sumLayer(name) { const a = S.dirt[name]; let s = 0; for (let i = 0; i < a.length; i++) s += a[i]; return s; }
   function sumDirt() { return sumLayer('dust') + sumLayer('mud') + sumLayer('crust') + sumLayer('stain'); }
+  function cleanCompletion() { return S.dirt ? clamp(1 - sumDirt() / S.initDirt, 0, 1) : 1; }
+  function shineCoverage() { if (!S.dirt) return 0; let n = 0; const f = S.dirt.shine; for (let i = 0; i < f.length; i++) if (S.cmask[i] && f[i] >= 0.9) n++; return n / S.maskCount; }
 
-  // Textura de costras (escamas) cacheada a resolución de pantalla
-  let crustTex = null, crustVis = null;
-  function tintTex(noise, w, h, col, contrast) {
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d');
-    g.fillStyle = col; g.fillRect(0, 0, w, h);
-    g.globalCompositeOperation = 'overlay'; g.globalAlpha = contrast;
-    g.drawImage(noise, 0, 0, w, h);
-    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-    return c;
-  }
-  function speckle(c, n, rmin, rmax, cols, seed) {
-    const g = c.getContext('2d'), rng = mulberry32(seed);
-    for (let i = 0; i < n; i++) {
-      g.fillStyle = cols[Math.floor(rng() * cols.length)];
-      g.beginPath(); g.arc(rng() * c.width, rng() * c.height, rmin + rng() * (rmax - rmin), 0, TAU); g.fill();
+  // --- Gusanos y vellos ---
+  function genWorms() {
+    S.worms = [];
+    const d = diff();
+    let n = 0;
+    if (S.caseId === 'back' || S.caseId === 'toe') n = 2 + Math.round(d.count * 1.5);
+    else if (S.caseId === 'eye') n = 3 + Math.round(d.count * 1.5);
+    else if (['nose', 'hand', 'foot'].includes(S.caseId) && Math.random() < d.worms) { n = Math.random() < 0.5 ? 1 : 2; S.rareCase = true; }
+    let tries = 0;
+    while (S.worms.length < n && tries < 3000) {
+      tries++;
+      const vx = rand(80, 920), vy = rand(80, 920);
+      if (S.caseId === 'eye') { if (!hitCtx.isPointInPath(S.scleraP, vx, vy) || dist(vx, vy, 500, 500) < 155) continue; }
+      else if (!insideV(vx, vy)) continue;
+      if (!visibleV(vx, vy, 40)) continue;
+      if (S.worms.some((w) => dist(vx, vy, w.vx, w.vy) < 130)) continue;
+      if (S.imps.some((o) => dist(vx, vy, o.vx, o.vy) < o.r * 2.5 + 45)) continue;
+      const big = S.caseId === 'back' ? 1.35 : S.caseId === 'eye' ? 0.8 : 1;
+      const col = S.caseId === 'back' ? ['#dfe08e', '#8c9140'] : S.caseId === 'eye' ? ['#f6ece6', '#b49a90'] : S.caseId === 'toe' ? ['#f1d7b8', '#9b7550'] : ['#f0c4b2', '#a5705e'];
+      const ang = S.caseId === 'eye' ? Math.atan2(vy - 500, vx - 500) + rand(-0.5, 0.5) : rand(0, TAU);
+      S.worms.push({ kind: 'worm', vx, vy, ang, r: rand(9, 12) * big, maxLen: rand(120, 170) * big, peekLen: rand(30, 46) * big, cur: 0, hidden: false, timer: rand(2, 4), state: 'in', wob: rand(0, TAU), red: 0, tension: 0, over: 0, prevL: 0, col });
     }
   }
-  function foamTexture(w, h, cd, seed) {
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d'), rng = mulberry32(seed);
-    g.fillStyle = 'rgba(255,255,255,0.5)'; g.fillRect(0, 0, w, h);
-    const n = Math.round((w * h) / (70 * cd * cd));
-    for (let i = 0; i < n; i++) {
-      const x = rng() * w, y = rng() * h, r = (1.5 + rng() * rng() * 7) * cd;
-      g.fillStyle = 'rgba(255,255,255,0.55)'; g.beginPath(); g.arc(x, y, r, 0, TAU); g.fill();
-      g.strokeStyle = 'rgba(175,195,215,0.85)'; g.lineWidth = 0.8 * cd; g.stroke();
-      g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.arc(x - r * 0.35, y - r * 0.35, r * 0.25, 0, TAU); g.fill();
-    }
-    return c;
+  function addHair(p) {
+    S.worms.push({ kind: 'hair', vx: p.vx, vy: p.vy, ang: rand(0, TAU), r: 2.2, maxLen: rand(55, 80), peekLen: rand(16, 24), cur: 0, hidden: false, timer: 99, state: 'in', wob: rand(0, TAU), red: 0, tension: 0, over: 0, prevL: 0, col: ['#2a1d16', '#120c09'] });
   }
-  function shineTexture(w, h, cd) {
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    const g = c.getContext('2d');
-    g.save(); g.translate(w / 2, h / 2); g.rotate(-0.6);
-    const D = Math.hypot(w, h);
-    for (let x = -D; x < D; x += 70 * cd) {
-      const gr = g.createLinearGradient(x, 0, x + 36 * cd, 0);
-      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.55)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
-      g.fillStyle = gr; g.fillRect(x, -D, 36 * cd, D * 2);
+  const wormsLeft = () => S.worms.filter((w) => w.state !== 'done').length;
+  function wormTip(w) { const L = w.cur * K; return [toSX(w.vx) + Math.cos(w.ang) * L, toSY(w.vy) + Math.sin(w.ang) * L]; }
+  function findWorm(x, y) {
+    let best = null, bd = Infinity;
+    for (const w of S.worms) {
+      if (w.state === 'done' || w.cur < w.peekLen * 0.4) continue;
+      const [tx, ty] = wormTip(w);
+      const d = Math.min(dist(x, y, tx, ty), dist(x, y, (tx + toSX(w.vx)) / 2, (ty + toSY(w.vy)) / 2));
+      if (d < Math.max(w.r * K * 3, 8) + 22 && d < bd) { bd = d; best = w; }
     }
-    g.restore();
-    return c;
+    return best;
   }
-  function buildTextures() {
-    if (!S || W < 2) return;
-    const cd = Math.min(DPR, 1.5), w = Math.round(W * cd), h = Math.round(H * cd);
-    S.cd = cd;
-    S.tex = { foam: foamTexture(w, h, cd, S.seed + 4), shine: shineTexture(w, h, cd) };
-    S.scratch = document.createElement('canvas'); S.scratch.width = w; S.scratch.height = h;
-    if (S.engine !== 'clean') return;
-    const pal = DIRT[S.sceneId];
-    const noise = makeNoise(w, h, S.seed + 3, true);
-    S.tex.stain = tintTex(noise, w, h, pal.stain, 0.55);
-    S.tex.mud = tintTex(noise, w, h, pal.mud, 0.9);
-    speckle(S.tex.mud, Math.round((w * h) / 110), 0.5 * cd, 2 * cd, ['rgba(0,0,0,0.28)', 'rgba(255,255,255,0.08)', 'rgba(40,25,10,0.3)'], S.seed + 5);
-    S.tex.dust = tintTex(noise, w, h, pal.dust, 0.7);
-    speckle(S.tex.dust, Math.round((w * h) / 55), 0.4 * cd, 1.4 * cd, ['rgba(255,255,255,0.35)', 'rgba(0,0,0,0.18)'], S.seed + 6);
-    const ct = document.createElement('canvas'); ct.width = w; ct.height = h;
-    const g = ct.getContext('2d');
-    g.setTransform(cd * K, 0, 0, cd * K, cd * OX, cd * OY);
-    const rng = mulberry32(S.seed + 99), cv = 1000 / GC, init = S.crustInit;
-    for (let i = 0; i < init.length; i++) {
-      if (init[i] < 0.12) continue;
-      const cx = ((i % GC) + 0.5) * cv, cy = (Math.floor(i / GC) + 0.5) * cv;
-      for (let f = 0, fl = 1 + (rng() < 0.6 ? 1 : 0); f < fl; f++) {
-        const x = cx + (rng() - 0.5) * cv, y = cy + (rng() - 0.5) * cv, r = cv * (0.7 + rng() * 0.9);
-        g.beginPath();
-        for (let k = 0; k < 7; k++) {
-          const a = (k / 7) * TAU + rng() * 0.5, rr = r * (0.55 + rng() * 0.55);
-          if (k) g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); else g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-        }
-        g.closePath();
-        const base = pal.crust[Math.floor(rng() * pal.crust.length)];
-        const fg = g.createLinearGradient(x - r, y - r, x + r, y + r);
-        fg.addColorStop(0, base); fg.addColorStop(1, hexA(base, 0.85));
-        g.fillStyle = fg; g.fill();
-        g.strokeStyle = 'rgba(0,0,0,0.3)'; g.lineWidth = 1.4; g.stroke();
-        g.fillStyle = 'rgba(255,255,255,0.22)';
-        g.beginPath(); g.arc(x - r * 0.25, y - r * 0.3, r * 0.22, 0, TAU); g.fill();
-      }
-    }
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalCompositeOperation = 'overlay'; g.globalAlpha = 0.35; g.drawImage(noise, 0, 0);
-    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-    S.tex.crust = ct;
-    S.comp = document.createElement('canvas'); S.comp.width = w; S.comp.height = h;
-    S.compDirty = true;
-  }
-  const buildCrustTex = buildTextures;
 
-  // --- Retos de patrón (solo en algunas partidas) ---
+  // --- Retos de patrón ---
   function setupPattern() {
-    if (S.engine === 'skin') {
+    if (S.kind === 'skin') {
       const N = Math.min(4 + Math.floor(save.level / 3), 6, S.imps.length);
-      const pool = [...S.imps].sort(() => Math.random() - 0.5).slice(0, N);
-      pool.forEach((imp, i) => { imp.order = i + 1; });
+      [...S.imps].sort(() => Math.random() - 0.5).slice(0, N).forEach((imp, i) => { imp.order = i + 1; });
       S.pattern = { type: Math.random() < 0.5 ? 'sequence' : 'memory', N };
-    } else {
+    } else if (S.dirt) {
       S.pattern = { type: Math.random() < 0.55 ? 'zones' : 'crustFirst', N: 3 };
     }
   }
   function patternLabel() {
     const p = S.pattern;
-    if (p.type === 'sequence') return `Reto: extrae en orden del 1 al ${p.N}`;
+    if (p.type === 'sequence') return `Reto: saca en orden del 1 al ${p.N}`;
     if (p.type === 'memory') return `Reto de memoria: recuerda el orden 1 a ${p.N}`;
     if (p.type === 'zones') return 'Reto: limpia por zonas en orden 1, 2, 3';
-    return 'Regla: primero todas las costras, luego el cepillo';
+    return 'Regla: primero todas las costras';
   }
+  const orderBlocked = (p) => S.pattern && p.order && p.order !== S.nextOrder;
 
   // ===========================================================================
-  // Fases
+  // Utensilios
   // ===========================================================================
-  const phaseDef = () => ENGINES[S.engine][S.phaseIdx];
-  function phaseTools() {
-    const t = phaseDef().tools.slice();
-    if (S.phase === 'main' && S.worms && S.worms.length && !t.includes('tweezer')) t.push('tweezer');
-    return t;
-  }
-
-  function setPhase(idx) {
-    S.phaseIdx = idx;
-    const def = phaseDef();
-    S.phase = def.id;
-    S.tool = def.tools[0];
-    S.lock = P.down;
-    S.target = S.grab = S.pinch = null;
-    if (S.phase === 'finish' && S.engine === 'skin') {
-      for (const i of S.imps) if (i.state === 'extracted') i.red = Math.max(i.red, 0.45);
-      S.calmStart = Math.max(0.01, totalRed());
-    }
-    if (S.phase === 'main') {
-      S.mainStart = S.time;
-      if (S.worms && S.worms.length) {
-        S.worms.forEach((w) => { w.hidden = false; w.timer = rand(2, 4); });
-        toast(S.rareCase ? '¡Caso raro! Algo se mueve: usa la pinza despacio' : 'Hay gusanos: sácalos con la pinza, despacio');
-        if (S.rareCase) setTimeout(() => showCatMini('shock'), 600);
-      }
-    }
-    renderBoostBar();
-    if (S.phase === 'main' && S.pattern && S.pattern.type === 'memory') {
-      S.memoUntil = S.time + 3.5;
-      toast('Memoriza el orden de los números');
-    }
-    const steps = document.querySelectorAll('.phase-steps span');
-    ENGINES[S.engine].forEach((p, i) => {
-      steps[i].textContent = `${i + 1}. ${p.name}`;
-      steps[i].classList.toggle('active', i === idx);
-      steps[i].classList.toggle('done', i < idx);
-    });
-    el.hint.textContent = S.sceneId === 'pan' && S.phase === 'finish' ? 'Pasa el pulidor por toda la sartén hasta que brille como nueva.' : def.hint;
-    el.next.textContent = def.next;
-    const showPattern = !!S.pattern && S.phase === 'main';
-    el.pattern.classList.toggle('hidden', !showPattern);
-    if (showPattern) el.pattern.textContent = patternLabel();
-    renderTools();
-    lastProg = -1;
-  }
-
+  function caseTools() { return CASE_TOOLS[S.caseId].filter((t) => !(t === 'tweezer' && S.kind === 'clean' && !S.worms.length)); }
   function renderTools() {
     el.tools.innerHTML = '';
     if (!S) return;
-    phaseTools().forEach((id, n) => {
+    caseTools().forEach((id, n) => {
       const b = document.createElement('button');
       b.className = 'tool-btn' + (S.tool === id ? ' active' : '');
       b.type = 'button';
-      b.setAttribute('aria-label', TOOL_INFO[id].name);
-      b.innerHTML = `${ICONS[id]}<span>${TOOL_INFO[id].name}</span><kbd>${n + 1}</kbd>`;
+      let badge = '';
+      if (id === 'strip') badge = `<span class="tool-badge">${S.stripsLeft}</span>`;
+      b.innerHTML = `${ICONS[id]}<span>${toolName(id)}</span>${badge}<kbd>${n + 1}</kbd>`;
+      b.setAttribute('aria-label', toolName(id));
       b.addEventListener('click', () => selectTool(id));
       el.tools.appendChild(b);
     });
+    const opt = el.toolOpt;
+    if (S.tool === 'suction') {
+      opt.classList.remove('hidden');
+      opt.innerHTML = ['Débil', 'Normal', 'Fuerte'].map((t, i) => `<button type="button" class="opt-btn${S.suction === i ? ' active' : ''}" data-i="${i}">${t}</button>`).join('');
+      opt.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => { S.suction = Number(b.dataset.i); AudioFX.click(); renderTools(); }));
+    } else opt.classList.add('hidden');
   }
-
   function selectTool(id) {
-    if (!S || !phaseTools().includes(id) || S.tool === id) return;
+    if (!S || S.phase !== 'play' || !caseTools().includes(id)) return;
+    if (S.tool === id) return;
     S.tool = id;
-    S.target = S.grab = S.pinch = null;
+    S.target = S.grab = S.rgrab = S.wgrab = null;
     S.lock = P.down;
     AudioFX.unlock(); AudioFX.click();
     renderTools();
+    S.hintAt = 0;
   }
 
-  function warmCoverage() {
-    let n = 0;
-    for (let i = 0; i < S.warm.length; i++) if (S.warmMask[i] && S.warm[i] >= 0.95) n++;
-    return n / S.warmCells;
-  }
-  function warmAt(vx, vy) {
-    const gx = clamp(Math.floor(vx / (1000 / GW)), 0, GW - 1), gy = clamp(Math.floor(vy / (1000 / GW)), 0, GW - 1);
-    return S.warm[gy * GW + gx];
-  }
-  function foamCoverage() { let n = 0; const f = S.dirt.foam; for (let i = 0; i < f.length; i++) if (S.cmask[i] && f[i] >= 0.6) n++; return n / S.maskCount; }
-  function shineCoverage() { let n = 0; const f = S.dirt.shine; for (let i = 0; i < f.length; i++) if (S.cmask[i] && f[i] >= 0.9) n++; return n / S.maskCount; }
-  function cleanCompletion() { return clamp(1 - sumDirt() / S.initDirt, 0, 1); }
-  function totalRed() { let s = 0; for (const i of S.imps) s += i.red; for (const m of S.marks) s += m.red; for (const w of S.worms || []) s += w.red; return s; }
-  function maxRed() { let m = 0; for (const i of S.imps) m = Math.max(m, i.red); for (const k of S.marks) m = Math.max(m, k.red); for (const w of S.worms || []) m = Math.max(m, w.red); return m; }
-
-  const hitRadius = (i) => i.r * K * 2.6 + 18;
-  const impScreen = (i) => [toSX(i.vx), toSY(i.vy)];
-  function findImp(x, y, filter) {
-    let best = null, bd = Infinity;
-    for (const i of S.imps) {
-      if (!filter(i)) continue;
-      const [sx, sy] = impScreen(i);
-      const d = dist(x, y, sx, sy);
-      if (d < hitRadius(i) && d < bd) { bd = d; best = i; }
-    }
-    return best;
-  }
-
-  // ===========================================================================
-  // Entrada: Pointer Events (táctil, trackpad, ratón)
-  // ===========================================================================
-  const P = { x: 0, y: 0, lx: 0, ly: 0, down: false, id: null, hover: false, type: 'mouse' };
+  const P = { x: 0, y: 0, rx: 0, ry: 0, lx: 0, ly: 0, down: false, id: null, hover: false, type: 'mouse' };
+  const pointers = new Map();
+  let gesture = null;
   function localPos(e) { const r = canvas.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; }
+  function setP(e) {
+    const [x, y] = localPos(e);
+    P.rx = x; P.ry = y;
+    const off = e.pointerType === 'touch' && save.settings.toolPos === 'above' ? 64 : 0;
+    P.x = x; P.y = y - off;
+  }
+  function startGesture() {
+    const pts = [...pointers.values()];
+    const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
+    gesture = { d0: Math.max(10, dist(pts[0].x, pts[0].y, pts[1].x, pts[1].y)), z0: CAM.zoom, vx: toVX(mx), vy: toVY(my) };
+  }
+  function updateGesture() {
+    const pts = [...pointers.values()];
+    if (pts.length < 2) return;
+    const mx = (pts[0].x + pts[1].x) / 2, my = (pts[0].y + pts[1].y) / 2;
+    const d = dist(pts[0].x, pts[0].y, pts[1].x, pts[1].y);
+    CAM.zoom = clamp(gesture.z0 * (d / gesture.d0), 1, 4);
+    applyCam();
+    CAM.px += mx - toSX(gesture.vx); CAM.py += my - toSY(gesture.vy);
+    clampCam();
+  }
 
   canvas.addEventListener('pointerdown', (e) => {
     AudioFX.unlock();
-    if (P.id !== null) return;
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* opcional */ }
+    const [lx, ly] = localPos(e);
+    pointers.set(e.pointerId, { x: lx, y: ly });
+    if (pointers.size === 2) {
+      if (P.down) { P.down = false; P.id = null; onPointerUp(); }
+      startGesture();
+      return;
+    }
+    if (pointers.size > 2 || P.id !== null) return;
+    if (S && S.strip && S.strip.state === 'view') { S.strip = null; renderTools(); return; }
     P.id = e.pointerId; P.type = e.pointerType;
-    [P.x, P.y] = localPos(e);
+    setP(e);
     P.lx = P.x; P.ly = P.y;
     P.down = true; P.hover = true;
     onPointerDown();
   });
   canvas.addEventListener('pointermove', (e) => {
+    if (pointers.has(e.pointerId)) { const [lx, ly] = localPos(e); pointers.set(e.pointerId, { x: lx, y: ly }); }
+    if (gesture && pointers.size >= 2) { updateGesture(); return; }
     if (P.id !== null && e.pointerId !== P.id) return;
-    [P.x, P.y] = localPos(e);
+    setP(e);
     P.type = e.pointerType; P.hover = true;
   });
   function endPointer(e) {
+    pointers.delete(e.pointerId);
+    if (gesture && pointers.size < 2) gesture = null;
     if (e.pointerId !== P.id) return;
     P.down = false; P.id = null;
     if (e.pointerType !== 'mouse') P.hover = false;
@@ -1293,291 +1478,302 @@
   canvas.addEventListener('pointercancel', endPointer);
   canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && !P.down) P.hover = false; });
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  canvas.addEventListener('wheel', (e) => {
+    if (!S) return;
+    e.preventDefault();
+    const [x, y] = localPos(e);
+    if (e.ctrlKey || e.metaKey) zoomAt(x, y, Math.exp(-e.deltaY * 0.012));
+    else { CAM.px -= e.deltaX; CAM.py -= e.deltaY; clampCam(); }
+  }, { passive: false });
 
+  function findPlug(x, y, filter) {
+    let best = null, bd = Infinity;
+    for (const p of S.imps) {
+      if (!filter(p)) continue;
+      const d = dist(x, y, toSX(p.vx), toSY(p.vy));
+      if (d < p.r * K * 2.6 + 18 && d < bd) { bd = d; best = p; }
+    }
+    return best;
+  }
+  function findResidue(x, y) {
+    for (const r of S.residues) {
+      const ex = toSX(r.vx + Math.cos(r.ang) * r.len * 0.5), ey = toSY(r.vy + Math.sin(r.ang) * r.len * 0.5);
+      if (dist(x, y, ex, ey) < r.len * K * 0.6 + 18) return r;
+    }
+    return null;
+  }
   function patternReject(msg) {
-    S.patternErrors++;
-    S.combo = 0;
-    S.flashUntil = S.time + 1.2;
-    AudioFX.wrong(); haptic(20);
-    toast(msg);
+    S.patternErrors++; S.combo = 0; S.flashUntil = S.time + 1.2;
+    AudioFX.wrong(); haptic(20); toast(msg);
   }
 
   function onPointerDown() {
-    if (!S || S.ending || S.phase === 'done') return;
+    if (!S || S.phase !== 'play') return;
     S.lock = false; S.blocked = false; S.ruleHitPress = false;
-    if (S.phase === 'main' && S.tool === 'tweezer') {
+    if (S.time < S.memoUntil) { S.blocked = true; toast('Espera: memoriza el orden'); return; }
+    const t = S.tool;
+    if (t === 'tweezer') {
       const wm = findWorm(P.x, P.y);
       if (wm) { S.wgrab = wm; wm.prevL = wm.cur; wm.over = 0; AudioFX.snap(); haptic(8); return; }
-    }
-    if (S.engine !== 'skin' || S.phase !== 'main') return;
-    if (S.time < S.memoUntil) { S.blocked = true; toast('Espera: memoriza el orden'); return; }
-    if (S.tool === 'loop') {
-      const t = findImp(P.x, P.y, (i) => i.state !== 'extracted');
-      if (t && S.pattern && t.order && t.order !== S.nextOrder && t.state === 'embedded') {
-        S.blocked = true; t.red = Math.min(1, t.red + 0.12);
-        patternReject(`Sigue el orden: ahora va el ${S.nextOrder}`);
-        return;
-      }
-      S.target = t;
-      if (t && t.state === 'embedded') AudioFX.squelch();
-    } else if (S.tool === 'tweezer') {
-      const imp = findImp(P.x, P.y, (i) => i.state !== 'extracted');
-      if (imp && imp.state === 'exposed') {
-        S.grab = imp; imp.pullRel = 1; AudioFX.snap(); haptic(8);
-      } else if (imp) {
-        S.pinch = imp;
-        toast(imp.type === 'plug' ? 'Primero ábrelo con el lazo' : 'Este se extrae con el lazo');
-      }
+      const pl = S.kind === 'skin' ? findPlug(P.x, P.y, (p) => p.state === 'in') : null;
+      if (pl && orderBlocked(pl)) { S.blocked = true; patternReject(`Sigue el orden: ahora va el ${S.nextOrder}`); return; }
+      if (pl && pl.p >= 0.45) { S.grab = pl; pl.pull = 0; AudioFX.snap(); haptic(8); return; }
+      const res = findResidue(P.x, P.y);
+      if (res) { removeResidue(res, true); return; }
+      if (pl) { toast('Primero sácalo un poco con el extractor o el succionador'); careHit(0.01); gridAdd(S.red, GR, pl.vx, pl.vy, pl.r * 2, 0.08); }
+    } else if (t === 'extractor') {
+      const pl = findPlug(P.x, P.y, (p) => p.state === 'in');
+      if (pl && orderBlocked(pl)) { S.blocked = true; patternReject(`Sigue el orden: ahora va el ${S.nextOrder}`); return; }
+      S.target = pl;
+      if (pl) AudioFX.squelch();
+    } else if (t === 'strip') {
+      stripDown();
     }
   }
 
   function onPointerUp() {
     if (!S) return;
     S.lock = false; S.blocked = false;
-    if (S.wgrab) {
-      if (S.wgrab.cur > S.wgrab.peekLen * 1.6) toast('Se escapó: tira firme pero despacio');
-      S.wgrab = null;
-    }
-    if (S.grab && S.grab.state === 'exposed') {
-      S.grab.pullRel = Math.max(0.01, S.grab.pull);
-      if (S.grab.pull > 0.15) { AudioFX.snap(); toast('Se soltó: tira hasta el final sin levantar'); }
-    }
-    S.target = S.grab = S.pinch = null;
+    if (S.wgrab) { if (S.wgrab.cur > S.wgrab.peekLen * 1.6) toast('Se escapó: tira firme pero despacio'); S.wgrab = null; }
+    if (S.grab) { S.grab.pull = 0; S.grab = null; }
+    if (S.target) { S.target = null; }
+    if (S.strip && S.strip.state === 'peeling') S.strip.grip = false;
   }
 
-  // ===========================================================================
-  // Lógica de piel
-  // ===========================================================================
+  // --- Lógica de piel ---
   function careHit(amount) {
     if (S.time < (S.glovesUntil || 0)) return;
     S.irritation += amount * diff().care;
     S.combo = 0;
     save.stats.careStreak = 0;
   }
+  function plugSoft(p) { return 0.5 + 0.75 * sg(S.warm, GR, p.vx / 1000, p.vy / 1000); }
+  function plugWork(p) { return TYPES[p.type].work * diff().work * (0.6 + 0.8 * set01('hardness')) / (1 + 0.12 * save.upgrades.loop); }
+  const plugCap = (p) => (TYPES[p.type].deep ? 0.72 : 1);
+  const redK = () => 0.5 + set01('redness');
 
-  function pressMark(dt) {
-    const vx = toVX(P.x), vy = toVY(P.y);
-    let m = S.marks.find((k) => dist(toSX(k.vx), toSY(k.vy), P.x, P.y) < 14 * U);
-    if (!m) { m = { vx, vy, red: 0 }; S.marks.push(m); }
-    m.red = Math.min(0.8, m.red + dt * 0.5);
-    careHit(dt * 0.05);
-    toast('Ahí no hay impureza: evita presionar piel sana');
-  }
-
-  function extract(i, pulled) {
-    i.state = 'extracted'; i.progress = 1; i.red = Math.max(i.red, 0.5);
+  function popPlug(p, how) {
+    if (p.state === 'gone') return;
+    p.state = 'gone'; p.p = 1; p.press = 0;
     S.extracted++;
+    const ty = TYPES[p.type];
+    S.removedW += ty.coins;
     S.combo = S.time - S.lastExtract < 2.5 ? S.combo + 1 : 0;
     S.lastExtract = S.time;
     S.bestCombo = Math.max(S.bestCombo, S.combo + 1);
     save.stats.careStreak++;
     save.stats.bestCareStreak = Math.max(save.stats.bestCareStreak, save.stats.careStreak);
-    if (S.pattern && i.order === S.nextOrder) {
-      S.nextOrder++;
-      if (S.nextOrder > S.pattern.N) toast('Secuencia completa');
-    }
-    const gain = Math.round(TYPES[i.type].coins * (1 + S.combo * 0.15));
+    if (S.pattern && p.order === S.nextOrder) { S.nextOrder++; if (S.nextOrder > S.pattern.N) toast('Secuencia completa'); }
+    const gain = Math.round(ty.coins * (1 + S.combo * 0.15));
     S.coins += gain;
-    const [x, y] = impScreen(i), r = i.r * K;
-    const fleck = i.type === 'white' ? '#f6eedd' : i.type === 'plug' ? '#e3d3a5' : '#3a2e26';
-    for (let k = 0; k < 10; k++) {
-      const a = rand(0, TAU), sp = rand(30, 120) * U;
-      S.particles.push({ kind: 'fleck', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 40 * U, life: rand(0.4, 0.8), max: 0.8, size: rand(0.8, 2) * U, color: fleck });
+    const x = toSX(p.vx), y = toSY(p.vy), rpx = p.r * K;
+    for (let k = 0; k < 8; k++) {
+      const a = rand(0, TAU), sp = rand(30, 110) * U;
+      S.particles.push({ kind: 'fleck', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 30 * U, life: rand(0.3, 0.7), max: 0.7, size: rand(0.7, 1.8) * U, color: p.type === 'white' ? '#f6eedd' : '#e3d3a5' });
     }
-    if (pulled) {
-      const a = Math.atan2(i.py - y, i.px - x);
-      S.particles.push({ kind: 'strand', x: i.px, y: i.py, vx: Math.cos(a) * 140 * U, vy: Math.sin(a) * 140 * U - 90 * U, ang: a + Math.PI, va: rand(-4, 4), len: r * 3.6, w: r * 0.85, base: '#efe2b8', tip: '#b99f66', life: 1.1, max: 1.1 });
-    } else if (i.type === 'large') {
-      S.particles.push({ kind: 'strand', x: x + Math.cos(i.angle) * r * 1.5, y: y + Math.sin(i.angle) * r * 1.5, vx: Math.cos(i.angle) * 120 * U, vy: -160 * U, ang: i.angle, va: rand(-5, 5), len: r * 3.2, w: r * 0.9, base: '#efe3bd', tip: '#2a2019', life: 1.1, max: 1.1 });
-    } else {
-      S.particles.push({ kind: 'blob', x, y, vx: rand(-40, 40) * U, vy: -150 * U, life: 0.9, max: 0.9, size: r * 0.9, color: i.type === 'white' ? '#f8f1e2' : '#2f241e' });
+    const lenK = (0.55 + 0.9 * set01('length')) * (0.6 + 0.8 * set01('sebum'));
+    if (how === 'extractor' || how === 'tweezer') {
+      const a = p.angle;
+      S.residues.push({ vx: p.vx + Math.cos(a) * p.r * 1.2, vy: p.vy + Math.sin(a) * p.r * 1.2, ang: a + rand(-0.6, 0.6), len: ty.len * p.r * 2 * lenK, w: p.r * (p.type === 'white' ? 1 : 0.75), white: p.type === 'white', dark: set01('color'), wob: rand(0, TAU), wipe: 0 });
+      S.resCreated++;
+    } else if (how === 'suction') {
+      S.particles.push({ kind: 'suck', x, y, tx: P.x, ty: P.y, life: 0.35, max: 0.35, size: rpx * 0.8 });
     }
-    AudioFX.pop(i.type === 'small' ? 0.8 : i.type === 'white' ? 1 : 1.4);
+    if (how !== 'strip') AudioFX.pop(p.type === 'small' ? 0.8 : p.type === 'giant' ? 1.8 : 1.3);
     AudioFX.coin();
-    haptic(15);
-    S.floats.push({ x, y: y - r * 2, text: '+' + gain, life: 1 });
+    haptic(p.type === 'giant' ? 30 : 14);
+    S.floats.push({ x, y: y - rpx * 2, text: '+' + gain, life: 1 });
     if (S.combo > 0) showCombo(S.combo + 1);
     if (S.combo + 1 >= 5 && !S.comboCat) { S.comboCat = true; showCatMini('shock'); }
-    if (i.type === 'plug') { track('plugs'); if (!S.plugCat && i.r > 28) { S.plugCat = true; showCatMini('ohhh'); } }
-    else if (i.type === 'small' || i.type === 'large') track('blackheads');
+    if (p.type === 'giant' && !S.giantCat) { S.giantCat = true; showCatMini('ohhh'); }
+    if (TYPES[p.type].deep) track('plugs'); else if (p.type !== 'white') track('blackheads');
     track('combo', S.combo + 1);
-    if (S.target === i) S.target = null;
+    if (p.hair) { addHair(p); toast('Quedó un vello: sácalo despacio con la pinza'); }
+    gridAdd(S.red, GR, p.vx, p.vy, p.r * 2.4, 0.35 * redK());
+    restampPlug(p);
+    if (S.target === p) S.target = null;
     checkSkinDone();
   }
 
-  function snapWorm(w) {
-    careHit(0.06);
-    w.red = Math.min(1, w.red + 0.5);
-    S.wormSnaps++;
-    const [hx, hy] = [toSX(w.vx), toSY(w.vy)];
-    S.particles.push({ kind: 'wormfly', x: P.x, y: P.y, vx: rand(-60, 60) * U, vy: -120 * U, ang: Math.atan2(P.y - hy, P.x - hx), va: rand(-6, 6), len: w.cur * K * 0.5, w: w.r * K * 1.4, col: w.col, life: 1, max: 1 });
-    w.cur = 0; w.hidden = true; w.timer = 1.6; S.wgrab = null;
-    AudioFX.snap(); AudioFX.wrong(); haptic(30);
-    toast('¡Se rompió! Tira más despacio');
-  }
-
-  function extractWorm(w) {
-    w.state = 'done'; w.red = Math.max(w.red, 0.5);
-    S.wgrab = null; S.wormsOut++;
-    if (S.engine === 'skin') S.extracted++;
-    S.combo = S.time - S.lastExtract < 3 ? S.combo + 1 : 0;
-    S.lastExtract = S.time;
-    S.bestCombo = Math.max(S.bestCombo, S.combo + 1);
-    const gain = Math.round(14 * (1 + S.combo * 0.15));
-    S.coins += gain;
-    const hx = toSX(w.vx), hy = toSY(w.vy);
-    S.particles.push({ kind: 'wormfly', x: P.x, y: P.y, vx: rand(-80, 80) * U, vy: -200 * U, ang: Math.atan2(P.y - hy, P.x - hx), va: rand(-5, 5), len: w.maxLen * K * 0.8, w: w.r * K * 1.4, col: w.col, life: 1.3, max: 1.3 });
-    AudioFX.pop(1.6); AudioFX.squelch(); AudioFX.coin(); haptic(20);
-    S.floats.push({ x: P.x, y: P.y - 20 * U, text: '+' + gain, life: 1 });
-    if (S.combo > 0) showCombo(S.combo + 1);
-    track('worms');
-    track('combo', S.combo + 1);
-    if (!S.wormCat) { S.wormCat = true; showCatMini('ohhh'); }
-    if (S.engine === 'skin') checkSkinDone();
-  }
-
-  function updateWorms(dt, active, voices) {
-    if (!S.worms || !S.worms.length) return;
-    const d = diff();
-    const gloves = S.time < (S.glovesUntil || 0);
-    for (const w of S.worms) {
-      if (w.state === 'done') continue;
-      if (S.wgrab === w && active) {
-        const L = dist(P.x, P.y, toSX(w.vx), toSY(w.vy)) / K;
-        const sp = (L - w.prevL) / Math.max(dt, 1e-3);
-        w.prevL = L;
-        w.tension = clamp(sp / d.snap, 0, 1.5);
-        w.cur = clamp(L, 0, w.maxLen);
-        voices.stretch = Math.max(voices.stretch, 0.08 + 0.22 * Math.min(1, w.tension));
-        voices.stretchF = 180 + 620 * Math.min(1, w.tension);
-        if (Math.random() < dt * 12 * Math.min(1, w.tension + 0.2)) AudioFX.crackle();
-        if (w.tension > 1 && !gloves) w.over += dt; else w.over = Math.max(0, w.over - dt);
-        if (w.over > 0.09) { snapWorm(w); continue; }
-        if (L >= w.maxLen) { extractWorm(w); continue; }
-      } else {
-        if (S.wgrab === w) S.wgrab = null;
-        w.tension = 0;
-        if (S.phase === 'main' && d.hide) {
-          w.timer -= dt;
-          if (w.timer <= 0) { w.hidden = !w.hidden; w.timer = w.hidden ? rand(0.8, 1.6) : rand(3, 6); }
-        } else if (S.phase === 'main') w.hidden = false;
-        if (S.phase === 'prep') w.hidden = true;
-        const target = w.hidden ? 0 : w.peekLen;
-        w.cur += (target - w.cur) * Math.min(1, dt * (w.cur > target ? 5 : 2.5));
-      }
-    }
+  function removeResidue(r, picked) {
+    const i = S.residues.indexOf(r);
+    if (i < 0) return;
+    S.residues.splice(i, 1);
+    S.resWiped++;
+    const x = toSX(r.vx), y = toSY(r.vy);
+    if (picked) S.particles.push({ kind: 'strand', x, y, vx: rand(-60, 60) * U, vy: -160 * U, ang: r.ang, va: rand(-5, 5), len: r.len * K, w: r.w * K, base: r.white ? '#f6ecd6' : '#efe2b8', tip: r.white ? '#e8d2a0' : '#2a2019', life: 0.9, max: 0.9 });
+    AudioFX.burst('lowpass', 700, 1, 0.12, 0.12);
+    checkSkinDone();
   }
 
   function checkSkinDone() {
-    if (S.extracted === S.total && !S.mainDone) {
+    if (S.kind !== 'skin' || S.mainDone) return;
+    if (S.imps.every((p) => p.state === 'gone') && wormsLeft() === 0 && S.residues.length === 0) {
       S.mainDone = true;
       AudioFX.chime();
-      toast('Extracción completa');
+      toast('¡100 % limpio! Calma la piel y toca Terminar');
       showCatMini('ohhh');
-      setTimeout(() => { if (S && S.phase === 'main') setPhase(2); }, 900);
+      track('clean100');
+      save.stats.cleaned++;
     }
   }
 
-  function addGel() {
-    const last = S.gel[S.gel.length - 1];
-    if (!last || dist(last.x, last.y, P.x, P.y) > 6 * U) S.gel.push({ x: P.x, y: P.y, life: 1 });
-  }
-  function spawnBubbles(rate) {
-    if (Math.random() < rate * 0.05) {
-      S.particles.push({ kind: 'bubble', x: P.x + rand(-26, 26) * U, y: P.y + rand(-20, 20) * U, vx: rand(-8, 8) * U, vy: -rand(10, 30) * U, life: rand(0.6, 1.2), max: 1.2, size: rand(2.5, 6) * U, noGrav: true });
-    }
+  function pressMark(dt) {
+    gridAdd(S.red, GR, toVX(P.x), toVY(P.y), 22 / K * U, dt * 0.45 * redK(), 0.8);
+    careHit(dt * 0.05);
+    toast('Ahí no hay nada: evita presionar piel sana');
   }
 
-  function updateSkin(dt, active, speed, movedX, movedY, voices) {
-    const up = save.upgrades;
-    if (S.phase === 'prep' && active && S.tool === 'brush') {
-      const R = 46 * U, cell = (1000 / GW) * K, rate = 2.4 * (1 + 0.15 * up.brush);
-      const moveF = 0.5 + Math.min(speed / 600, 1);
-      for (let gy = 0; gy < GW; gy++) for (let gx = 0; gx < GW; gx++) {
-        const idx = gy * GW + gx;
-        if (!S.warmMask[idx]) continue;
-        const d = dist(toSX((gx + 0.5) * (1000 / GW)), toSY((gy + 0.5) * (1000 / GW)), P.x, P.y), reach = R + cell * 0.5;
-        if (d < reach) S.warm[idx] = Math.min(1, S.warm[idx] + dt * rate * moveF * (0.4 + (1 - d / reach)));
-      }
-      spawnBubbles(dt * 25);
-      voices.brush = 0.12 + Math.min(speed / 1500, 0.22);
-      voices.brushF = 1500 + Math.min(speed, 1200);
-      if (Math.random() < dt * 6) AudioFX.fizz();
-      if (!S.prepDone && warmCoverage() >= 1) {
-        S.prepDone = true; AudioFX.chime(); toast('Piel limpia: poros abiertos');
-        setTimeout(() => { if (S && S.phase === 'prep') setPhase(1); }, 700);
-      }
+  // --- Tira de poros ---
+  function stripDown() {
+    const vx = toVX(P.x), vy = toVY(P.y);
+    const st = S.strip;
+    if (!st) {
+      if (S.stripsLeft <= 0) { toast('No te quedan tiras en esta sesión'); AudioFX.wrong(); return; }
+      const w = S.caseId === 'back' ? 460 : 400, h = S.caseId === 'back' ? 190 : 150;
+      S.strip = { vx: clamp(vx, w / 2 + 20, 980 - w / 2), vy: clamp(vy, h / 2 + 20, 980 - h / 2), w, h, state: 'drying', t: 0, dry: 0, peel: 0, from: -1, grip: false, spikes: [] };
+      const warmAvg = sg(S.warm, GR, vx / 1000, vy / 1000);
+      S.strip.dry = 3.6 / (1 + warmAvg * 0.8);
+      S.stripsLeft--;
+      renderTools();
+      AudioFX.burst('lowpass', 900, 1, 0.2, 0.2); haptic(10);
+      toast('Tira puesta: espera a que se seque');
+      return;
     }
+    if (st.state === 'ready' || st.state === 'peeling') {
+      const lx = vx - st.vx, ly = vy - st.vy;
+      if (Math.abs(ly) > st.h / 2 + 50) return;
+      if (st.state === 'ready') {
+        if (Math.abs(lx) > st.w / 2 - 70) { st.state = 'peeling'; st.from = lx < 0 ? -1 : 1; st.grip = true; AudioFX.snap(); }
+        else toast('Agárrala desde un extremo');
+      } else st.grip = true;
+    } else if (st.state === 'drying') toast('Todavía está húmeda');
+  }
 
-    if (S.phase === 'main') {
-      if (active && !S.blocked && S.tool === 'loop' && S.time >= S.memoUntil) {
-        const t = S.target;
-        if (t && (t.state === 'extracted' || dist(P.x, P.y, toSX(t.vx), toSY(t.vy)) > hitRadius(t) * 1.6)) S.target = null;
-        const tg = S.target;
-        if (tg && tg.state === 'embedded') {
-          const ty = TYPES[tg.type];
-          const mult = (0.55 + 0.65 * warmAt(tg.vx, tg.vy)) * (1 + 0.12 * up.loop);
-          tg.progress = Math.min(1, tg.progress + (dt / (ty.work * diff().work)) * mult);
-          tg.red = Math.min(1, tg.red + dt * 0.16);
-          voices.press = 0.2 + 0.25 * tg.progress;
-          voices.pressF = 300 + 700 * tg.progress;
-          if (Math.random() < dt * (3 + 10 * tg.progress)) AudioFX.crackle();
-          if (tg.progress >= 1) {
-            if (tg.type === 'plug') {
-              tg.state = 'exposed'; S.target = null;
-              AudioFX.squelch(); haptic(12);
-              toast('Tapón expuesto: termínalo con la pinza');
-            } else extract(tg, false);
+  function updateStrip(dt, active, voices) {
+    const st = S.strip;
+    if (!st) return;
+    if (st.state === 'drying') {
+      st.t += dt;
+      if (st.t >= st.dry) { st.state = 'ready'; AudioFX.click(); toast('Lista: despégala desde un extremo'); }
+    } else if (st.state === 'peeling') {
+      if (active && st.grip) {
+        const lx = toVX(P.x) - st.vx;
+        const pos = st.from === -1 ? (lx + st.w / 2) / st.w : (st.w / 2 - lx) / st.w;
+        const np = clamp(pos, 0, 1);
+        if (np > st.peel) {
+          const sp = (np - st.peel) / Math.max(dt, 1e-3);
+          voices.stretch = Math.max(voices.stretch, 0.08 + Math.min(0.25, sp * 0.12));
+          voices.stretchF = 300 + Math.min(900, sp * 300);
+          if (Math.random() < 0.6) AudioFX.crackle();
+          st.peel = np;
+        }
+        for (const p of S.imps) {
+          if (p.state !== 'in' || p.stripTried) continue;
+          const lx2 = p.vx - st.vx, ly2 = p.vy - st.vy;
+          if (Math.abs(lx2) > st.w / 2 || Math.abs(ly2) > st.h / 2) continue;
+          const along = st.from === -1 ? (lx2 + st.w / 2) / st.w : (st.w / 2 - lx2) / st.w;
+          if (along > st.peel) continue;
+          if (orderBlocked(p)) continue;
+          p.stripTried = true;
+          const ty = TYPES[p.type];
+          const chance = (p.type === 'white' ? 0.15 : ty.deep ? 0.5 : 0.72) + 0.25 * sg(S.warm, GR, p.vx / 1000, p.vy / 1000) + 0.3 * p.p - (p.type === 'giant' ? 0.25 : 0);
+          if (Math.random() < chance) {
+            st.spikes.push({ u: lx2 / st.w, v: ly2 / st.h, len: ty.len * (0.5 + set01('length')), r: p.r, white: p.type === 'white', dark: set01('color') });
+            popPlug(p, 'strip');
+            AudioFX.burst('bandpass', rand(1800, 3200), 2, 0.2, 0.04);
           }
-        } else if (tg && tg.state === 'exposed') {
-          tg.red = Math.min(1, tg.red + dt * 0.35);
-          careHit(dt * 0.04);
-          toast('Cambia a la pinza para sacarlo');
-        } else if (!tg) pressMark(dt);
-      }
-      if (active && S.tool === 'tweezer') {
-        const g = S.grab;
-        if (g && g.state === 'exposed') {
-          const need = TYPES.plug.pull * U * (1 - 0.1 * up.tweezer);
-          g.px = P.x; g.py = P.y;
-          g.pull = clamp(dist(P.x, P.y, toSX(g.vx), toSY(g.vy)) / need, 0, 1);
-          voices.stretch = 0.07 + 0.18 * g.pull;
-          voices.stretchF = 160 + 520 * g.pull;
-          if (Math.random() < dt * 10 * g.pull) AudioFX.crackle();
-          if (g.pull >= 1) { S.grab = null; extract(g, true); }
-        } else if (S.pinch) {
-          S.pinch.red = Math.min(1, S.pinch.red + dt * 0.3);
-          careHit(dt * 0.03);
+        }
+        if (st.peel >= 0.98) {
+          st.state = 'view'; st.t = 0;
+          track('strip', st.spikes.length);
+          AudioFX.chime();
+          if (st.spikes.length >= 4) showCatMini('ohhh');
         }
       }
-      for (const i of S.imps) {
-        if (i.state === 'embedded' && !(S.target === i && P.down)) i.progress = Math.max(0, i.progress - dt * 0.12);
-        if (S.grab !== i && i.pull > 0) i.pull = Math.max(0, i.pull - dt * 3.5);
-        if (i.state === 'extracted') i.fade = Math.min(1, i.fade + dt * 1.5);
-        i.red = Math.max(0, i.red - dt * 0.006);
-      }
-    }
-
-    if (S.phase === 'finish' && !S.ending) {
-      if (active && S.tool === 'calm') {
-        const R = 52 * U;
-        const rate = 0.9 * (1 + 0.15 * up.calm) * (0.45 + Math.min(speed / 600, 1));
-        const soothe = (o) => {
-          const d = dist(toSX(o.vx), toSY(o.vy), P.x, P.y);
-          if (d < R) o.red = Math.max(0, o.red - dt * rate * (1 - (d / R) * 0.6));
-        };
-        S.imps.forEach(soothe); S.marks.forEach(soothe); (S.worms || []).forEach(soothe);
-        addGel();
-        voices.wash = 0.12 + Math.min(speed / 1200, 0.3);
-        if (Math.hypot(movedX, movedY) > 0.5 && Math.random() < dt * 4) AudioFX.burst('lowpass', 500, 1, 0.05, 0.2);
-      }
-      if (maxRed() < 0.1) { S.ending = true; toast('Piel calmada y sana'); setTimeout(finishSession, 600); }
+    } else if (st.state === 'view') {
+      st.t += dt;
+      if (st.t > 3.2) { S.strip = null; renderTools(); }
     }
   }
 
-  // ===========================================================================
-  // Lógica de limpieza
-  // ===========================================================================
+  function updateSkin(dt, active, speed, voices) {
+    const up = save.upgrades, t = S.tool;
+    const Rpx = (t === 'suction' ? 30 : t === 'towel' || t === 'wipe' || t === 'cold' ? 48 : 30) * U;
+    const vx = toVX(P.x), vy = toVY(P.y), rv = Rpx / K;
+    const moveF = 0.4 + Math.min(speed / 500, 1.2);
+    if (active && !S.blocked) {
+      if (t === 'towel') {
+        gridAdd(S.warm, GR, vx, vy, rv, dt * 1.6 * (1 + 0.15 * up.brush) * moveF);
+        gridAdd(S.wet, GR, vx, vy, rv, dt * 0.6 * moveF, 0.8);
+        voices.wash = 0.1 + Math.min(speed / 1500, 0.2);
+        if (Math.random() < dt * 24) S.particles.push({ kind: 'steam', x: P.x + rand(-26, 26) * U, y: P.y + rand(-10, 10) * U, vx: rand(-8, 8) * U, vy: -rand(25, 50) * U, life: 1.1, max: 1.1, size: rand(10, 18) * U, noGrav: true });
+      } else if (t === 'extractor') {
+        const tg = S.target;
+        if (tg && (tg.state !== 'in' || dist(P.x, P.y, toSX(tg.vx), toSY(tg.vy)) > (tg.r * K * 2.6 + 18) * 1.6)) S.target = null;
+        if (S.target) {
+          const p = S.target, cap = plugCap(p);
+          p.press = Math.min(1, p.press + dt * 4);
+          if (p.p < cap) p.p = Math.min(cap, p.p + (dt / plugWork(p)) * plugSoft(p));
+          gridAdd(S.red, GR, p.vx, p.vy, p.r * 3, dt * 0.1 * redK(), 0.9);
+          voices.press = 0.18 + 0.25 * p.p; voices.pressF = 300 + 700 * p.p;
+          if (Math.random() < dt * (3 + 10 * p.p)) AudioFX.crackle();
+          if (p.p >= 1) popPlug(p, 'extractor');
+          else if (cap < 1 && p.p >= cap - 0.001 && !p.stuckTold) { p.stuckTold = true; toast('Está muy profundo: termínalo con la pinza o la tira'); AudioFX.squelch(); }
+          restampPlug(p);
+        } else pressMark(dt);
+      } else if (t === 'suction') {
+        const str = [0.55, 1, 1.6][S.suction];
+        let any = false;
+        for (const p of S.imps) {
+          if (p.state !== 'in' || orderBlocked(p)) continue;
+          if (dist(P.x, P.y, toSX(p.vx), toSY(p.vy)) > Rpx + p.r * K) continue;
+          any = true;
+          const cap = plugCap(p);
+          if (p.p < cap) p.p = Math.min(cap, p.p + (dt / plugWork(p)) * plugSoft(p) * str * 0.85 * (1 + 0.15 * up.scraper));
+          if (p.p >= 1) popPlug(p, 'suction');
+        }
+        for (const r of [...S.residues]) if (dist(P.x, P.y, toSX(r.vx), toSY(r.vy)) < Rpx + 10) removeResidue(r, false);
+        gridAdd(S.red, GR, vx, vy, rv, dt * 0.05 * str * str * redK(), 0.9);
+        if (S.suction === 2) careHit(dt * 0.012);
+        voices.suck = 0.12 + 0.12 * str; voices.suckF = 380 + 260 * str;
+        voices.hum = 0.05 + 0.04 * str; voices.humF = 80 + 30 * str + (any ? 20 : 0);
+      } else if (t === 'tweezer') {
+        const g = S.grab;
+        if (g && g.state === 'in') {
+          const need = (40 + g.r * 2) * U * (1 - 0.1 * up.tweezer);
+          g.px = P.x; g.py = P.y;
+          g.pull = clamp(dist(P.x, P.y, toSX(g.vx), toSY(g.vy)) / need, 0, 1);
+          voices.stretch = 0.07 + 0.18 * g.pull; voices.stretchF = 160 + 520 * g.pull;
+          if (Math.random() < dt * 10 * g.pull) AudioFX.crackle();
+          if (g.pull >= 1) { S.grab = null; popPlug(g, 'tweezer'); }
+        }
+      } else if (t === 'strip') {
+        // la tira se maneja en updateStrip
+      } else if (t === 'wipe') {
+        for (const r of [...S.residues]) {
+          if (dist(P.x, P.y, toSX(r.vx + Math.cos(r.ang) * r.len * 0.4), toSY(r.vy + Math.sin(r.ang) * r.len * 0.4)) < Rpx + r.len * K * 0.4) {
+            r.wipe += dt * 3 * moveF;
+            if (r.wipe >= 1) removeResidue(r, false);
+          }
+        }
+        gridAdd(S.oil, GR, vx, vy, rv, -dt * 1.4 * moveF);
+        gridAdd(S.wet, GR, vx, vy, rv, dt * 0.3, 0.6);
+        voices.wash = 0.1 + Math.min(speed / 1300, 0.25);
+      } else if (t === 'cold') {
+        gridAdd(S.red, GR, vx, vy, rv, -dt * 0.9 * (1 + 0.15 * up.calm) * moveF);
+        for (const p of S.imps) if (p.state === 'gone' && p.closed < 1 && dist(P.x, P.y, toSX(p.vx), toSY(p.vy)) < Rpx) { p.closed = Math.min(1, p.closed + dt * 0.8); restampPlug(p); }
+        for (const w of S.worms) if (dist(P.x, P.y, toSX(w.vx), toSY(w.vy)) < Rpx) w.red = Math.max(0, w.red - dt);
+        voices.wash = 0.06 + Math.min(speed / 1600, 0.18);
+        if (Math.random() < dt * 4) S.particles.push({ kind: 'spark', x: P.x + rand(-30, 30) * U, y: P.y + rand(-30, 30) * U, vx: 0, vy: -10 * U, life: 0.6, max: 0.6, size: rand(2, 4) * U, noGrav: true });
+      }
+    }
+    for (const p of S.imps) {
+      if (p.press > 0 && !(S.target === p && active)) { p.press = Math.max(0, p.press - dt * 3); restampPlug(p); }
+    }
+  }
+
+  // --- Lógica de limpieza ---
   function zoneSums() {
     const s = [0, 0, 0], d = S.dirt;
     for (let i = 0; i < S.zone.length; i++) if (S.cmask[i]) s[S.zone[i]] += d.dust[i] + d.mud[i] + d.crust[i] + d.stain[i];
@@ -1590,18 +1786,17 @@
     for (let z = 0; z < 3; z++) if (rem[z] > S.zoneInit[z] * 0.03) return z;
     return 3;
   }
-
   let ruleToastAt = 0;
   function cleanApply(tool, dt, moveF) {
     const up = save.upgrades;
-    const R = (tool === 'scraper' ? 30 : tool === 'calm' ? 50 : 44) * U;
+    const R = (tool === 'scraper' ? 30 : tool === 'cream' ? 50 : 46) * U;
     const rv = R / K, vx = toVX(P.x), vy = toVY(P.y), cv = 1000 / GC;
-    const d = S.dirt;
-    const zoneNow = S.phase === 'main' ? S.curZone : -1;
-    const crustLeft = S.phase === 'main' && S.pattern && S.pattern.type === 'crustFirst' && sumLayer('crust') > S.initCrust * 0.02;
-    let removed = 0, touchedDirt = 0, cells = 0, blockedZone = false, blockedRule = false;
+    const d = S.dirt, eye = S.caseId === 'eye';
+    const zoneNow = S.curZone;
+    const crustLeft = S.pattern && S.pattern.type === 'crustFirst' && sumLayer('crust') > S.initCrust * 0.02;
     const dw = 1.2 / diff().work;
     const bm = (1 + 0.15 * up.brush) * dw, sm = (1 + 0.15 * up.scraper) * dw, cm = 1 + 0.15 * up.calm;
+    let removed = 0, touchedDirt = 0, cells = 0, blockedZone = false, blockedRule = false;
     const gx0 = Math.max(0, Math.floor((vx - rv) / cv)), gx1 = Math.min(GC - 1, Math.ceil((vx + rv) / cv));
     const gy0 = Math.max(0, Math.floor((vy - rv) / cv)), gy1 = Math.min(GC - 1, Math.ceil((vy + rv) / cv));
     for (let gy = gy0; gy <= gy1; gy++) {
@@ -1612,30 +1807,34 @@
         if (dd > rv) continue;
         const f = 1 - (dd / rv) * 0.6;
         cells++;
-        if (zoneNow >= 0 && zoneNow < 3 && S.zone[i] !== zoneNow && tool !== 'calm') { blockedZone = true; continue; }
+        if (zoneNow >= 0 && zoneNow < 3 && S.zone[i] !== zoneNow && tool !== 'cream' && tool !== 'towel') { blockedZone = true; continue; }
         const before = d.dust[i] + d.mud[i] + d.crust[i] + d.stain[i];
         if (before > 0.05) touchedDirt++;
+        const wet = sg(S.wet, GR, ((gx + 0.5) * cv) / 1000, ((gy + 0.5) * cv) / 1000);
         if (tool === 'brush') {
-          if (S.phase === 'prep') {
-            d.foam[i] = Math.min(1, d.foam[i] + dt * 2.6 * f * moveF * bm);
-            d.dust[i] -= dt * 0.5 * f * moveF;
-          } else if (crustLeft) {
-            blockedRule = true;
-          } else {
-            const foamy = d.foam[i] > 0.3;
+          if (crustLeft) blockedRule = true;
+          else {
             d.dust[i] -= dt * 2.6 * f * moveF * bm;
             if (d.crust[i] < 0.15) {
-              d.mud[i] -= dt * (foamy ? 1.6 : 0.8) * f * moveF * bm;
-              d.stain[i] -= dt * (foamy ? 0.9 : 0.12) * f * moveF * bm;
+              d.mud[i] -= dt * (wet > 0.25 ? 1.6 : 0.75) * f * moveF * bm;
+              d.stain[i] -= dt * (wet > 0.25 ? 0.95 : 0.12) * f * moveF * bm;
             }
-            d.foam[i] = Math.min(1, d.foam[i] + dt * 0.6 * f * moveF);
+            if (wet > 0.15) d.foam[i] = Math.min(1, d.foam[i] + dt * 1.6 * f * moveF * Math.min(1, wet + 0.2));
           }
         } else if (tool === 'scraper') {
-          d.crust[i] -= dt * 3.4 * f * moveF * sm;
+          d.crust[i] -= dt * 3.4 * f * moveF * sm * (eye ? 0.3 : 1);
           d.mud[i] -= dt * 0.6 * f * moveF * sm;
           d.stain[i] -= dt * 0.2 * f * moveF;
           d.dust[i] -= dt * 0.5 * f * moveF;
-        } else if (tool === 'calm') {
+        } else if (tool === 'wipe') {
+          d.foam[i] = Math.max(0, d.foam[i] - dt * 2.4 * f * moveF);
+          if (!crustLeft || eye) {
+            d.dust[i] -= dt * 1.4 * f * moveF;
+            d.mud[i] -= dt * (eye ? 1.6 : wet > 0.25 ? 0.7 : 0.3) * f * moveF * bm;
+            d.stain[i] -= dt * (wet > 0.25 ? 0.4 : 0.08) * f * moveF;
+            if (eye) d.crust[i] -= dt * (0.35 + wet * 1.6) * f * moveF * bm;
+          } else blockedRule = true;
+        } else if (tool === 'cream') {
           d.shine[i] = Math.min(1, d.shine[i] + dt * 1.7 * f * moveF * cm);
           d.foam[i] = Math.max(0, d.foam[i] - dt * 2.2 * f);
         }
@@ -1646,83 +1845,72 @@
         removed += before - (d.dust[i] + d.mud[i] + d.crust[i] + d.stain[i]);
       }
     }
-    S.dirtDirty = true;
+    markDirtyV(vx, vy, rv + cv * 3);
     return { removed, touchedDirt, cells, blockedZone, blockedRule };
   }
 
   function updateClean(dt, active, speed, voices) {
     const moveF = Math.min(speed / 450, 1.4);
-    const pal = DIRT[S.sceneId];
-    if (S.phase === 'main') S.curZone = currentZone();
-
-    if (active && !S.ending && S.tool !== 'tweezer') {
-      const res = cleanApply(S.tool, dt, S.phase === 'prep' || S.tool === 'calm' ? 0.4 + moveF : moveF);
-      if (S.tool === 'brush') {
-        if (moveF > 0.05) {
-          spawnBubbles(dt * 40);
+    const pal = DIRT[S.caseId];
+    S.curZone = currentZone();
+    const t = S.tool, vx = toVX(P.x), vy = toVY(P.y);
+    if (active && !S.blocked) {
+      if (t === 'towel') {
+        const rv = 50 * U / K;
+        gridAdd(S.wet, GR, vx, vy, rv, dt * 1.4 * (0.5 + moveF) * (1 + 0.15 * save.upgrades.brush));
+        if (S.caseId === 'eye') gridAdd(S.red, GR, vx, vy, rv, -dt * 0.4);
+        voices.wash = 0.1 + Math.min(speed / 1400, 0.22);
+        if (Math.random() < dt * 20) S.particles.push({ kind: 'drop', x: P.x + rand(-20, 20) * U, y: P.y + rand(-10, 10) * U, vx: rand(-20, 20) * U, vy: rand(-40, 10) * U, life: 0.6, max: 0.6, size: rand(1.5, 3) * U });
+      } else if (t === 'cold') {
+        const rv = 48 * U / K;
+        gridAdd(S.red, GR, vx, vy, rv, -dt * 0.9 * (0.5 + moveF));
+        for (const w of S.worms) if (dist(P.x, P.y, toSX(w.vx), toSY(w.vy)) < 48 * U) w.red = Math.max(0, w.red - dt);
+        voices.wash = 0.06 + Math.min(speed / 1600, 0.18);
+      } else if (t !== 'tweezer') {
+        const res = cleanApply(t, dt, t === 'cream' ? 0.4 + moveF : moveF);
+        if (t === 'brush' && moveF > 0.05) {
+          if (Math.random() < dt * 30) S.particles.push({ kind: 'bubble', x: P.x + rand(-26, 26) * U, y: P.y + rand(-20, 20) * U, vx: rand(-8, 8) * U, vy: -rand(10, 30) * U, life: rand(0.6, 1.2), max: 1.2, size: rand(2.5, 6) * U, noGrav: true });
           voices.brush = 0.1 + Math.min(speed / 1400, 0.25);
           voices.brushF = (save.equipped.brush === 'br-electric' ? 2600 : 1500) + Math.min(speed, 1000);
           if (Math.random() < dt * 8) AudioFX.fizz();
-        }
-        if (res.removed > 0.02 && Math.random() < 0.4) {
-          S.particles.push({ kind: 'fleck', x: P.x + rand(-20, 20) * U, y: P.y + rand(-12, 12) * U, vx: rand(-60, 60) * U, vy: rand(-80, -20) * U, life: 0.6, max: 0.6, size: rand(1, 2.4) * U, color: pal.dust });
-        }
-      } else if (S.tool === 'scraper') {
-        if (moveF > 0.05) {
-          voices.scrape = 0.05 + Math.min(res.removed * 2, 0.3);
-          voices.scrapeF = 2600 + Math.min(speed * 1.5, 2000);
-        }
-        if (res.removed > 0.01) {
-          if (Math.random() < 0.6) AudioFX.crackle();
-          const n = Math.min(4, 1 + Math.floor(res.removed * 4));
-          for (let k = 0; k < n; k++) {
-            S.particles.push({ kind: 'chip', x: P.x + rand(-10, 10) * U, y: P.y + rand(-6, 6) * U, vx: rand(-90, 90) * U, vy: rand(-150, -40) * U, ang: rand(0, TAU), va: rand(-8, 8), life: rand(0.6, 1), max: 1, size: rand(2, 4.5) * U, color: pickOne(pal.crust) });
+          if (res.removed > 0.02 && Math.random() < 0.4) S.particles.push({ kind: 'fleck', x: P.x + rand(-20, 20) * U, y: P.y + rand(-12, 12) * U, vx: rand(-60, 60) * U, vy: rand(-80, -20) * U, life: 0.6, max: 0.6, size: rand(1, 2.4) * U, color: pal.dust });
+        } else if (t === 'scraper') {
+          if (moveF > 0.05) { voices.scrape = 0.05 + Math.min(res.removed * 2, 0.3); voices.scrapeF = 2600 + Math.min(speed * 1.5, 2000); }
+          if (res.removed > 0.01) {
+            if (Math.random() < 0.6) AudioFX.crackle();
+            for (let k = 0, n = Math.min(4, 1 + Math.floor(res.removed * 4)); k < n; k++) {
+              S.particles.push({ kind: 'chip', x: P.x + rand(-10, 10) * U, y: P.y + rand(-6, 6) * U, vx: rand(-90, 90) * U, vy: rand(-150, -40) * U, ang: rand(0, TAU), va: rand(-8, 8), life: rand(0.6, 1), max: 1, size: rand(2, 4.5) * U, color: pickOne(pal.crust) });
+            }
+            if (Math.random() < 0.15) haptic(6);
           }
-          if (Math.random() < 0.15) haptic(6);
-        }
-        if (moveF > 0.3 && res.cells > 0 && res.touchedDirt === 0 && !res.blockedZone) {
-          careHit(dt * 0.07);
-          if (SCENES[S.sceneId].skin) {
-            const vx = toVX(P.x), vy = toVY(P.y);
-            let m = S.marks.find((k) => dist(k.vx, k.vy, vx, vy) < 40);
-            if (!m) { m = { vx, vy, red: 0 }; S.marks.push(m); }
-            m.red = Math.min(0.8, m.red + dt * 0.6);
-            toast('Cuidado: estás raspando piel limpia');
-          } else {
-            if (Math.random() < dt * 8) S.scratches.push({ vx: toVX(P.x), vy: toVY(P.y), a: rand(0, Math.PI), l: rand(20, 45) });
-            toast('Cuidado: estás rayando la superficie limpia');
+          if (moveF > 0.3 && res.cells > 0 && res.touchedDirt === 0 && !res.blockedZone) {
+            careHit(dt * 0.07);
+            if (SCENES[S.caseId].skin || S.caseId === 'eye') { gridAdd(S.red, GR, vx, vy, 30 * U / K, dt * 0.6, 0.8); toast('Cuidado: estás raspando piel limpia'); }
+            else { if (Math.random() < dt * 8) S.scratches.push({ vx, vy, a: rand(0, Math.PI), l: rand(20, 45) }); toast('Cuidado: estás rayando la superficie limpia'); }
           }
+        } else if (t === 'wipe') {
+          voices.wash = 0.1 + Math.min(speed / 1300, 0.25);
+        } else if (t === 'cream') {
+          addGel();
+          gridAdd(S.red, GR, vx, vy, 50 * U / K, -dt * 0.8);
+          voices.wash = 0.1 + Math.min(speed / 1300, 0.28);
+          if (Math.random() < dt * 5) { S.particles.push({ kind: 'spark', x: P.x + rand(-40, 40) * U, y: P.y + rand(-40, 40) * U, vx: 0, vy: -10 * U, life: 0.7, max: 0.7, size: rand(3, 6) * U, noGrav: true }); if (Math.random() < 0.5) AudioFX.sparkle(); }
         }
-      } else if (S.tool === 'calm') {
-        addGel();
-        voices.wash = 0.1 + Math.min(speed / 1300, 0.28);
-        if (Math.random() < dt * 5) {
-          S.particles.push({ kind: 'spark', x: P.x + rand(-40, 40) * U, y: P.y + rand(-40, 40) * U, vx: 0, vy: -10 * U, life: 0.7, max: 0.7, size: rand(3, 6) * U, noGrav: true });
-          if (Math.random() < 0.5) AudioFX.sparkle();
+        const now = performance.now();
+        if ((res.blockedZone || res.blockedRule) && now - ruleToastAt > 1300) {
+          ruleToastAt = now;
+          if (!S.ruleHitPress) { S.patternErrors++; S.ruleHitPress = true; }
+          AudioFX.wrong();
+          toast(res.blockedZone ? `Sigue el orden: limpia la zona ${S.curZone + 1}` : 'Regla: primero retira todas las costras');
         }
-        for (const m of S.marks) if (dist(toSX(m.vx), toSY(m.vy), P.x, P.y) < 50 * U) m.red = Math.max(0, m.red - dt * 0.9);
-        for (const w of S.worms || []) if (dist(toSX(w.vx), toSY(w.vy), P.x, P.y) < 50 * U) w.red = Math.max(0, w.red - dt * 0.9);
-      }
-      const now = performance.now();
-      if ((res.blockedZone || res.blockedRule) && now - ruleToastAt > 1300) {
-        ruleToastAt = now;
-        if (!S.ruleHitPress) { S.patternErrors++; S.ruleHitPress = true; }
-        AudioFX.wrong();
-        toast(res.blockedZone ? `Sigue el orden: limpia la zona ${S.curZone + 1}` : 'Regla: primero retira todas las costras');
       }
     }
-
-    if (S.phase === 'prep' && !S.prepDone && foamCoverage() >= 0.97) {
-      S.prepDone = true; AudioFX.chime(); toast('Todo enjabonado');
-      setTimeout(() => { if (S && S.phase === 'prep') setPhase(1); }, 700);
-    }
-    if (S.phase === 'main' && !S.mainDone) {
+    if (!S.mainDone) {
       const comp = cleanCompletion();
       const step = Math.floor(comp * 20);
       if (step > S.lastStep) {
         for (let s = S.lastStep + 1; s <= step; s++) {
-          S.combo++;
-          S.bestCombo = Math.max(S.bestCombo, S.combo);
+          S.combo++; S.bestCombo = Math.max(S.bestCombo, S.combo);
           S.coins += Math.round(3 * (1 + S.combo * 0.08));
           if (s % 4 === 0) { S.floats.push({ x: P.x, y: P.y - 30 * U, text: `${s * 5} %`, life: 1 }); AudioFX.coin(); }
         }
@@ -1735,48 +1923,142 @@
       if (comp >= 0.985 && wormsLeft() === 0) {
         S.mainDone = true;
         for (const k of ['dust', 'mud', 'crust', 'stain']) S.dirt[k].fill(0);
-        S.dirtDirty = true;
-        AudioFX.chime(); toast('¡100 % limpio!');
+        S.fullY = 0;
+        AudioFX.chime(); toast('¡100 % limpio! Ahora dale brillo y toca Terminar');
         showCatMini('ohhh');
         track('clean100');
         save.stats.cleaned++;
-        setTimeout(() => { if (S && S.phase === 'main') setPhase(2); }, 900);
       }
     }
-    if (S.phase === 'finish' && !S.ending && shineCoverage() >= 0.97 && maxRed() < 0.15) {
-      S.ending = true;
-      track('shine');
-      toast('Brillante como nuevo');
-      for (let k = 0; k < 24; k++) {
-        const vx = rand(150, 850), vy = rand(150, 850);
-        if (!inMask(vx, vy)) continue;
-        S.particles.push({ kind: 'spark', x: toSX(vx), y: toSY(vy), vx: 0, vy: -8 * U, life: 1, max: 1, size: rand(4, 8) * U, noGrav: true });
+  }
+
+  // --- Gusanos y vellos con la pinza ---
+  function snapWorm(w) {
+    careHit(0.06);
+    w.red = Math.min(1, w.red + 0.5);
+    S.wormSnaps++;
+    const hx = toSX(w.vx), hy = toSY(w.vy);
+    S.particles.push({ kind: 'wormfly', x: P.x, y: P.y, vx: rand(-60, 60) * U, vy: -120 * U, ang: Math.atan2(P.y - hy, P.x - hx), va: rand(-6, 6), len: w.cur * K * 0.5, w: Math.max(2, w.r * K * 1.4), col: w.col, hair: w.kind === 'hair', life: 1, max: 1 });
+    w.cur = 0; w.hidden = w.kind !== 'hair'; w.timer = 1.6; S.wgrab = null;
+    AudioFX.snap(); AudioFX.wrong(); haptic(30);
+    toast(w.kind === 'hair' ? '¡Se partió el vello! Tira más despacio' : '¡Se rompió! Tira más despacio');
+  }
+  function extractWorm(w) {
+    w.state = 'done'; w.red = Math.max(w.red, 0.5);
+    S.wgrab = null; S.wormsOut++;
+    S.combo = S.time - S.lastExtract < 3 ? S.combo + 1 : 0;
+    S.lastExtract = S.time;
+    S.bestCombo = Math.max(S.bestCombo, S.combo + 1);
+    const gain = Math.round((w.kind === 'hair' ? 6 : 14) * (1 + S.combo * 0.15));
+    S.coins += gain;
+    const hx = toSX(w.vx), hy = toSY(w.vy);
+    S.particles.push({ kind: 'wormfly', x: P.x, y: P.y, vx: rand(-80, 80) * U, vy: -200 * U, ang: Math.atan2(P.y - hy, P.x - hx), va: rand(-5, 5), len: w.maxLen * K * 0.8, w: Math.max(2, w.r * K * 1.4), col: w.col, hair: w.kind === 'hair', life: 1.3, max: 1.3 });
+    AudioFX.pop(w.kind === 'hair' ? 0.7 : 1.6); if (w.kind !== 'hair') AudioFX.squelch(); AudioFX.coin(); haptic(20);
+    S.floats.push({ x: P.x, y: P.y - 20 * U, text: '+' + gain, life: 1 });
+    if (S.combo > 0) showCombo(S.combo + 1);
+    track('worms'); track('combo', S.combo + 1);
+    if (w.kind !== 'hair' && !S.wormCat) { S.wormCat = true; showCatMini('ohhh'); }
+    gridAdd(S.red, GR, w.vx, w.vy, w.r * 3 + 10, 0.3);
+    checkSkinDone();
+  }
+  function updateWorms(dt, active, voices) {
+    if (!S.worms.length) return;
+    const d = diff(), gloves = S.time < (S.glovesUntil || 0);
+    for (const w of S.worms) {
+      if (w.state === 'done') continue;
+      if (S.wgrab === w && active) {
+        const L = dist(P.x, P.y, toSX(w.vx), toSY(w.vy)) / K;
+        const sp = (L - w.prevL) / Math.max(dt, 1e-3);
+        w.prevL = L;
+        w.tension = clamp(sp / (d.snap * (w.kind === 'hair' ? 0.75 : 1)), 0, 1.5);
+        w.cur = clamp(L, 0, w.maxLen);
+        voices.stretch = Math.max(voices.stretch, 0.08 + 0.22 * Math.min(1, w.tension));
+        voices.stretchF = 180 + 620 * Math.min(1, w.tension);
+        if (Math.random() < dt * 12 * Math.min(1, w.tension + 0.2)) AudioFX.crackle();
+        if (w.tension > 1 && !gloves) w.over += dt; else w.over = Math.max(0, w.over - dt);
+        if (w.over > 0.09) { snapWorm(w); continue; }
+        if (L >= w.maxLen) { extractWorm(w); continue; }
+      } else {
+        if (S.wgrab === w) S.wgrab = null;
+        w.tension = 0;
+        if (w.kind === 'worm' && d.hide) { w.timer -= dt; if (w.timer <= 0) { w.hidden = !w.hidden; w.timer = w.hidden ? rand(0.8, 1.6) : rand(3, 6); } }
+        else if (w.kind === 'worm') w.hidden = false;
+        const target = w.hidden ? 0 : w.peekLen;
+        w.cur += (target - w.cur) * Math.min(1, dt * (w.cur > target ? 5 : 2.5));
       }
-      AudioFX.chime();
-      setTimeout(finishSession, 800);
     }
-    if (S.phase !== 'finish') for (const m of S.marks) m.red = Math.max(0, m.red - dt * 0.01);
+  }
+
+  function addGel() {
+    const last = S.gel[S.gel.length - 1];
+    if (!last || dist(last.x, last.y, P.x, P.y) > 6 * U) S.gel.push({ x: P.x, y: P.y, life: 1 });
   }
 
   // ===========================================================================
-  // Actualización por fotograma
+  // Progreso, pista y fotograma
   // ===========================================================================
+  function progress() {
+    if (S.kind === 'skin') {
+      const wN = S.worms.length;
+      const rem = (S.removedW + S.wormsOut * 8) / Math.max(1, S.totalW + wN * 8);
+      const res = S.resCreated ? S.resWiped / S.resCreated : 1;
+      return clamp(rem * (0.85 + 0.15 * res), 0, 1);
+    }
+    const comp = S.mainDone ? 1 : cleanCompletion();
+    return S.worms.length ? comp * 0.8 + (S.wormsOut / S.worms.length) * 0.2 : comp;
+  }
+  function avgRed() { let s = 0; for (let i = 0; i < S.red.length; i++) s += S.red[i]; return s / S.red.length; }
+  function maxRedArea() { let m = 0; for (let i = 0; i < S.red.length; i++) if (S.red[i] > m) m = S.red[i]; return m; }
+
+  function hintText() {
+    const t = S.tool;
+    if (S.strip) {
+      if (S.strip.state === 'drying') return 'La tira se está secando...';
+      if (S.strip.state === 'ready') return 'Agarra la tira desde un extremo y despégala de un tirón';
+      if (S.strip.state === 'peeling') return 'Sigue despegando hasta el otro extremo';
+    }
+    if (S.kind === 'skin') {
+      const warm = S.warm.reduce((a, b) => a + b, 0) / S.warm.length;
+      if (warm < 0.15 && S.extracted === 0) return 'Empieza con la toalla tibia: ablanda los tapones y salen más fácil';
+      if (S.worms.some((w) => w.state !== 'done' && w.kind === 'hair')) return 'Hay vellos: sácalos despacio con la pinza';
+      if (S.imps.some((p) => p.state === 'in')) {
+        if (S.imps.some((p) => p.state === 'in' && p.p >= 0.7 && TYPES[p.type].deep)) return 'Hay tapones profundos asomando: termínalos con la pinza';
+        return 'Usa el extractor o el succionador. La tira de poros saca varios de una vez';
+      }
+      if (wormsLeft()) return 'Quedan gusanos: agárralos con la pinza y tira despacio';
+      if (S.residues.length) return `Limpia el sebo que quedó con la toallita (${S.residues.length})`;
+      if (maxRedArea() > 0.25) return 'Calma la piel roja con el algodón frío';
+      return 'Piel limpia: toca Terminar para el cuidado final';
+    }
+    const wet = S.wet.reduce((a, b) => a + b, 0) / S.wet.length;
+    if (!S.mainDone) {
+      if (wet < 0.05 && cleanCompletion() < 0.1) return S.caseId === 'eye' ? 'Empieza con gotas: ablandan las lagañas' : 'Moja primero con agua tibia: ablanda la mugre';
+      if (S.caseId === 'eye') return wormsLeft() ? 'Saca los gusanitos con la pinza y limpia las lagañas con la toallita' : 'Limpia las lagañas con la toallita';
+      if (sumLayer('crust') > S.initCrust * 0.05) return 'Raspa las costras con el raspador';
+      if (wormsLeft()) return 'Quedan gusanos: sácalos con la pinza, despacio';
+      return 'Cepilla polvo, mugre y manchas; quita la espuma con la toallita';
+    }
+    if (S.caseId === 'eye') return 'Calma el ojo con el algodón frío y toca Terminar';
+    return t === 'cream' ? 'Pasa la crema por toda la superficie hasta que brille' : 'Usa la crema o el pulidor para dar brillo y toca Terminar';
+  }
+
   function update(dt) {
     S.time += dt;
     const speed = P.down ? dist(P.x, P.y, P.lx, P.ly) / Math.max(dt, 1e-3) : 0;
-    const movedX = P.x - P.lx, movedY = P.y - P.ly;
     P.lx = P.x; P.ly = P.y;
-    const active = P.down && !S.lock;
-    const voices = { press: 0, pressF: 400, wash: 0, brush: 0, brushF: 1800, scrape: 0, scrapeF: 3200, stretch: 0, stretchF: 200 };
-
-    if (S.engine === 'skin') updateSkin(dt, active, speed, movedX, movedY, voices);
-    else updateClean(dt, active, speed, voices);
-    updateWorms(dt, active, voices);
-
+    const active = P.down && !S.lock && S.phase === 'play' && !gesture;
+    const voices = { press: 0, pressF: 400, wash: 0, brush: 0, brushF: 1800, scrape: 0, scrapeF: 3200, stretch: 0, stretchF: 200, suck: 0, suckF: 500, hum: 0, humF: 90 };
+    if (S.phase === 'play') {
+      if (S.kind === 'skin') updateSkin(dt, active, speed, voices); else updateClean(dt, active, speed, voices);
+      updateWorms(dt, active, voices);
+      updateStrip(dt, active, voices);
+    }
     for (const p of S.particles) {
       p.life -= dt;
+      if (p.kind === 'suck') continue;
       p.x += p.vx * dt; p.y += p.vy * dt;
-      if (!p.noGrav) p.vy += 380 * U * dt;
+      if (p.kind === 'steam') p.size += dt * 12 * U;
+      else if (!p.noGrav) p.vy += 380 * U * dt;
       if (p.va) p.ang += p.va * dt;
     }
     S.particles = S.particles.filter((p) => p.life > 0);
@@ -1785,57 +2067,95 @@
     S.floats = S.floats.filter((f) => f.life > 0);
     for (const g of S.gel) g.life -= dt * 0.6;
     S.gel = S.gel.filter((g) => g.life > 0);
-
     if (AudioFX.ctx) {
       AudioFX.setVoice('press', voices.press, voices.pressF);
       AudioFX.setVoice('wash', voices.wash);
       AudioFX.setVoice('brush', voices.brush, voices.brushF);
       AudioFX.setVoice('scrape', voices.scrape, voices.scrapeF);
       AudioFX.setVoice('stretch', voices.stretch, voices.stretchF);
+      AudioFX.setVoice('suck', voices.suck, voices.suckF);
+      AudioFX.setVoice('hum', voices.hum, voices.humF);
     }
-    updatePhaseUI();
-  }
-
-  let lastProg = -1, lastNextDisabled = null;
-  function updatePhaseUI() {
-    let prog = 0, disabled = false;
-    if (S.engine === 'skin') {
-      if (S.phase === 'prep') { prog = warmCoverage(); disabled = prog < 0.6; }
-      else if (S.phase === 'main') prog = S.extracted / Math.max(1, S.total);
-      else prog = clamp(1 - totalRed() / S.calmStart, 0, 1);
-    } else {
-      if (S.phase === 'prep') { prog = foamCoverage(); disabled = prog < 0.6; }
-      else if (S.phase === 'main') prog = S.worms && S.worms.length ? cleanCompletion() * 0.8 + (S.wormsOut / S.worms.length) * 0.2 : cleanCompletion();
-      else prog = shineCoverage();
+    const pct = Math.floor(progress() * 100);
+    if (pct !== S.lastPct) { S.lastPct = pct; el.progress.textContent = `Limpio ${pct} %`; }
+    if (S.time >= (S.hintAt || 0)) {
+      S.hintAt = S.time + 0.6;
+      const h = hintText();
+      if (h !== S.hint) { S.hint = h; el.hint.textContent = h; }
     }
-    const pct = Math.round(prog * 100);
-    if (pct !== lastProg) { el.progress.style.width = pct + '%'; lastProg = pct; }
-    if (disabled !== lastNextDisabled) { el.next.disabled = disabled; lastNextDisabled = disabled; }
   }
 
   // ===========================================================================
-  // Fin de partida: puntuación, medallas y récords
+  // Terminar, cuidado final, puntuación y fotos
   // ===========================================================================
+  let finishArmTimer = 0;
+  function requestFinish() {
+    if (!S || S.phase !== 'play') return;
+    const pct = Math.floor(progress() * 100);
+    if (pct < 100 && !S.finishArmed) {
+      S.finishArmed = true;
+      el.finish.textContent = 'Toca otra vez';
+      toast(`Vas en ${pct} %. Toca otra vez para terminar`);
+      clearTimeout(finishArmTimer);
+      finishArmTimer = setTimeout(() => { if (S) { S.finishArmed = false; el.finish.textContent = 'Terminar'; } }, 3500);
+      return;
+    }
+    clearTimeout(finishArmTimer);
+    S.phase = 'after';
+    AudioFX.silence();
+    if (S.kind === 'skin' || SCENES[S.caseId].skin) {
+      el.aftercare.classList.remove('hidden');
+      $('#acLotion').disabled = false; $('#acMask').disabled = false;
+    } else finishSession();
+  }
+  function applyLotion() {
+    if (!S || S.lotion) return;
+    S.lotion = true;
+    for (let i = 0; i < S.wet.length; i++) S.wet[i] = Math.min(1, S.wet[i] + 0.55);
+    for (let i = 0; i < S.red.length; i++) S.red[i] *= 0.75;
+    S.fullY = 0;
+    for (let k = 0; k < 30; k++) S.particles.push({ kind: 'spark', x: rand(0.1, 0.9) * W, y: rand(0.1, 0.9) * H, vx: 0, vy: -8 * U, life: 1.2, max: 1.2, size: rand(3, 7) * U, noGrav: true });
+    AudioFX.chime(); $('#acLotion').disabled = true;
+  }
+  function applyMask() {
+    if (!S || S.mask) return;
+    S.mask = true; S.maskT = 0;
+    for (let i = 0; i < S.red.length; i++) S.red[i] *= 0.5;
+    S.fullY = 0;
+    AudioFX.burst('lowpass', 600, 1, 0.2, 0.4); $('#acMask').disabled = true;
+  }
+
+  function snapshot(maxW = 320) {
+    const ratio = canvas.height / canvas.width;
+    const w = maxW, h = Math.round(maxW * ratio);
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    c.getContext('2d').drawImage(canvas, 0, 0, w, h);
+    try { return c.toDataURL('image/jpeg', 0.74); } catch (_) { return ''; }
+  }
+
   function finishSession() {
     if (!S || S.phase === 'done') return;
-    const prevPhase = S.phase;
+    el.aftercare.classList.add('hidden');
     S.phase = 'done';
+    P.hover = false; P.down = false;
+    render();
+    const after = snapshot(320);
     AudioFX.silence();
     const irr = clamp(S.irritation, 0, 1);
     let completion, finishQ, par;
-    if (S.engine === 'skin') {
-      completion = S.extracted / Math.max(1, S.total);
-      finishQ = prevPhase === 'finish' ? clamp(1 - maxRed() * 1.5, 0, 1) : 0;
-      par = (S.total * 4.5 + 25) * diff().par;
+    if (S.kind === 'skin') {
+      completion = progress();
+      finishQ = clamp(1 - avgRed() * 3, 0, 1) * (S.resCreated ? S.resWiped / S.resCreated : 1);
+      par = (S.imps.length * 3.2 + 30 + S.worms.length * 6) * diff().par;
     } else {
-      completion = S.mainDone ? 1 : cleanCompletion() * (S.worms && S.worms.length ? 0.8 + 0.2 * (S.wormsOut / S.worms.length) : 1);
-      finishQ = prevPhase === 'finish' ? shineCoverage() : 0;
-      par = (70 + save.level * 4 + (S.worms ? S.worms.length * 8 : 0)) * diff().par;
+      completion = S.mainDone ? 1 : progress();
+      finishQ = S.caseId === 'eye' ? clamp(1 - avgRed() * 3, 0, 1) : shineCoverage();
+      par = (75 + save.level * 4 + S.worms.length * 8) * diff().par;
     }
     const care = 1 - irr;
     const speedQ = clamp(par / Math.max(1, S.time), 0, 1);
-    const patternOk = !!S.pattern && S.patternErrors <= 1 && (S.engine === 'skin' ? S.nextOrder > S.pattern.N : S.mainDone);
-    let score = Math.round(completion * 50 + care * 30 + finishQ * 10 + speedQ * 10 + (patternOk ? 5 : 0));
+    const patternOk = !!S.pattern && S.patternErrors <= 1 && (S.kind === 'skin' ? S.nextOrder > S.pattern.N : S.mainDone);
+    let score = Math.round(completion * 55 + care * 25 + finishQ * 10 + speedQ * 10 + (patternOk ? 5 : 0) + (S.lotion ? 2 : 0) + (S.mask ? 2 : 0));
     score = clamp(score, 0, 100);
     if (completion < 0.5) score = Math.min(score, 45);
     const medal = medalFor(score);
@@ -1845,44 +2165,46 @@
 
     save.coins += coins;
     save.sessions++;
-    if (S.engine === 'skin') save.stats.extracted += S.extracted;
+    save.stats.extracted += S.extracted;
     if (medal.id !== 'none') save.stats.medals[medal.id] = (save.stats.medals[medal.id] || 0) + 1;
     save.stats.bestCombo = Math.max(save.stats.bestCombo, S.bestCombo);
-
-    const rec = save.records[S.sceneId] || { best: 0, medal: 'none', time: 0, plays: 0 };
+    const rec = save.records[S.caseId] || { best: 0, medal: 'none', time: 0, plays: 0 };
     const newRecord = score > rec.best;
     rec.plays = (rec.plays || 0) + 1;
     if (newRecord) { rec.best = score; rec.time = Math.round(S.time); rec.diff = dd.name; }
     if (medalRank(medal.id) > medalRank(rec.medal)) rec.medal = medal.id;
-    save.records[S.sceneId] = rec;
-
+    save.records[S.caseId] = rec;
     save.xp += xpGain;
     let leveled = 0;
     const before = save.level;
     while (save.xp >= xpNeeded(save.level)) { save.xp -= xpNeeded(save.level); save.level++; leveled++; }
-
-    track('sessions');
-    track('coins', coins);
+    track('sessions'); track('coins', coins);
     if (medal.id === 'oro' || medal.id === 's') track('medal');
     if (irr < 0.05) track('gentle');
     if (patternOk) track('pattern');
+    if (S.kind === 'clean' && finishQ >= 0.9) track('shine');
+    const title = S.client ? `${SCENES[S.caseId].name} · ${S.client.name}` : SCENES[S.caseId].name;
+    if (after) {
+      save.photos.unshift({ id: Date.now().toString(36), at: localDate(), title, score, medal: medal.id, before: S.before || '', after });
+      save.photos = save.photos.slice(0, 12);
+    }
     persist();
 
-    $('#sumCase').textContent = SCENES[S.sceneId].name;
-    const md = $('#sumMedal');
-    md.className = 'medal ' + medal.cls;
-    md.textContent = medal.letter;
+    $('#sumCase').textContent = title;
+    const md = $('#sumMedal'); md.className = 'medal ' + medal.cls; md.textContent = medal.letter;
     $('#sumTitle').textContent = medal.id === 'none' ? 'Sesión terminada' : `Medalla ${medal.name}`;
     $('#sumScore').textContent = `${score} / 100 puntos`;
+    $('#sumBefore').src = S.before || after; $('#sumAfter').src = after;
     const rows = [
-      ['Completado', Math.round(completion * 100) + ' %'],
+      ['Limpio', Math.round(completion * 100) + ' %'],
       ['Cuidado de la zona', Math.round(care * 100) + ' %'],
-      [S.engine === 'skin' ? 'Calma final' : 'Brillo final', Math.round(finishQ * 100) + ' %'],
+      [S.kind === 'skin' || S.caseId === 'eye' ? 'Calma final' : 'Brillo final', Math.round(finishQ * 100) + ' %'],
       ['Tiempo', fmtTime(S.time)],
-      [S.engine === 'skin' ? 'Mejor combo' : 'Mejor racha', 'x' + Math.max(1, S.bestCombo)],
+      ['Mejor combo', 'x' + Math.max(1, S.bestCombo)],
     ];
-    if (S.worms && S.worms.length) rows.push(['Gusanos', `${S.wormsOut} / ${S.worms.length}${S.wormSnaps ? ` (${S.wormSnaps} rotos)` : ''}`]);
+    if (S.worms.length) rows.push(['Gusanos y vellos', `${S.wormsOut} / ${S.worms.length}${S.wormSnaps ? ` (${S.wormSnaps} rotos)` : ''}`]);
     if (S.pattern) rows.push(['Reto de patrón', patternOk ? 'Superado' : `No superado (${S.patternErrors} errores)`]);
+    if (S.lotion || S.mask) rows.push(['Cuidado final', [S.lotion ? 'loción' : '', S.mask ? 'mascarilla' : ''].filter(Boolean).join(' y ')]);
     rows.push(['Dificultad', `${dd.name} (x${dd.mult})`]);
     rows.push(['Monedas', `+${coins}${S.magnet ? ' con imán' : ''}`]);
     rows.push(['Experiencia', `+${xpGain} XP`]);
@@ -1896,10 +2218,10 @@
     }
     if (!extra) extra = `Tienes ${save.coins} monedas: úsalas en la Tienda en potenciadores, utensilios, temas o casos nuevos.`;
     $('#sumExtra').textContent = extra;
+    S.lastPhoto = save.photos[0];
     refreshHUD(true);
     AudioFX.chime();
     showScreen('summary');
-
     const main = medal.id === 's' ? 'crown' : medal.id === 'oro' ? (irr < 0.05 ? 'cool' : 'hearts') : medal.id === 'plata' ? 'clap' : medal.id === 'bronce' ? 'purr' : null;
     const queue = [];
     if (main) queue.push([main, `${medal.name}: ${score} puntos`]);
@@ -1917,122 +2239,96 @@
     if (len < 0.5) return;
     const ex = x + Math.cos(ang) * len, ey = y + Math.sin(ang) * len;
     const nx = -Math.sin(ang), ny = Math.cos(ang);
-    const bend = len * 0.16 * Math.sin(wob);
+    const bend = len * 0.18 * Math.sin(wob);
     const cx = (x + ex) / 2 + nx * bend, cy = (y + ey) / 2 + ny * bend;
     ctx.globalAlpha = alpha;
     const g = ctx.createLinearGradient(x, y, ex, ey);
-    g.addColorStop(0, baseCol); g.addColorStop(0.7, baseCol); g.addColorStop(1, tipCol);
+    g.addColorStop(0, baseCol); g.addColorStop(0.72, baseCol); g.addColorStop(1, tipCol);
     ctx.lineCap = 'round';
-    ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = w;
-    ctx.beginPath(); ctx.moveTo(x + 1, y + 2); ctx.quadraticCurveTo(cx + 1, cy + 2, ex + 1, ey + 2); ctx.stroke();
-    ctx.strokeStyle = g;
+    ctx.strokeStyle = 'rgba(40,20,10,0.22)'; ctx.lineWidth = w * 1.05;
+    ctx.beginPath(); ctx.moveTo(x - S.L[0] * 2, y - S.L[1] * 2 + 1); ctx.quadraticCurveTo(cx - S.L[0] * 2, cy - S.L[1] * 2 + 1, ex - S.L[0] * 2, ey - S.L[1] * 2 + 1); ctx.stroke();
+    ctx.strokeStyle = g; ctx.lineWidth = w;
     ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = w * 0.22;
+    ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = w * 0.3;
+    const o2 = w * 0.25;
+    ctx.beginPath(); ctx.moveTo(x - nx * o2 * S.L[1], y + ny * o2); ctx.quadraticCurveTo(cx + nx * o2, cy + ny * o2, ex + nx * o2, ey + ny * o2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = w * 0.2;
     const o = w * 0.22;
     ctx.beginPath(); ctx.moveTo(x - nx * o, y - ny * o); ctx.quadraticCurveTo(cx - nx * o, cy - ny * o, ex - nx * o, ey - ny * o); ctx.stroke();
     ctx.globalAlpha = 1;
   }
 
+  function capColor(dark) {
+    const a = [200, 168, 110], b = [20, 15, 11];
+    return `rgb(${Math.round(lerp(a[0], b[0], dark))},${Math.round(lerp(a[1], b[1], dark))},${Math.round(lerp(a[2], b[2], dark))})`;
+  }
   function blobPath(x, y, r, shape) {
     const n = shape.length;
     ctx.beginPath();
     for (let k = 0; k <= n; k++) {
-      const a0 = (k / n) * TAU, a1 = ((k + 0.5) / n) * TAU;
-      const r0 = r * shape[k % n], r1 = r * (shape[k % n] + shape[(k + 1) % n]) / 2;
+      const a0 = (k / n) * TAU, r0 = r * shape[k % n];
       const px = x + Math.cos(a0) * r0, py = y + Math.sin(a0) * r0;
-      if (!k) ctx.moveTo(px, py); else ctx.quadraticCurveTo(x + Math.cos(a0 - Math.PI / n) * r1 * 1.05, y + Math.sin(a0 - Math.PI / n) * r1 * 1.05, px, py);
-      void a1;
+      if (!k) ctx.moveTo(px, py);
+      else { const am = a0 - Math.PI / n, rm = r * (shape[k % n] + shape[(k - 1) % n]) / 2 * 1.04; ctx.quadraticCurveTo(x + Math.cos(am) * rm, y + Math.sin(am) * rm, px, py); }
     }
     ctx.closePath();
   }
 
-  function drawImp(i, tone) {
-    const [x, y] = impScreen(i), r = i.r * K, p = i.progress;
-    if (i.red > 0.01) {
-      const R = r * 4.2;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, R);
-      g.addColorStop(0, `rgba(205,68,66,${0.5 * i.red})`); g.addColorStop(1, 'rgba(205,68,66,0)');
-      ctx.fillStyle = g; circle(x, y, R);
-    }
-    if (i.state === 'extracted') {
-      const g = ctx.createRadialGradient(x, y, 0, x, y, r * 0.75);
-      g.addColorStop(0, `rgba(85,28,26,${0.75 * (1 - i.fade * 0.45)})`); g.addColorStop(1, 'rgba(130,55,50,0)');
-      ctx.fillStyle = g; circle(x, y, r * 0.75);
-      ctx.fillStyle = `rgba(255,255,255,${0.3 * (1 - i.fade * 0.5)})`; circle(x - r * 0.18, y - r * 0.22, r * 0.12);
-      return;
-    }
-    const dome = i.state === 'exposed' ? 1 : Math.min(1, p / 0.5);
-    if (dome > 0) {
-      const R = r * (2 + 0.7 * dome);
-      ctx.fillStyle = `rgba(80,30,22,${0.16 * dome})`;
-      ctx.beginPath(); ctx.ellipse(x, y + R * 0.18, R * 0.95, R * 0.8, 0, 0, TAU); ctx.fill();
-      const g = ctx.createRadialGradient(x - R * 0.3, y - R * 0.35, R * 0.05, x, y, R);
-      g.addColorStop(0, `rgba(255,236,226,${0.5 * dome})`); g.addColorStop(0.55, `rgba(236,160,148,${0.28 * dome})`); g.addColorStop(1, 'rgba(210,130,118,0)');
-      ctx.fillStyle = g; circle(x, y, R);
-    }
-    const s = 1 + 0.35 * dome;
-    const jitter = S.target === i && P.down ? Math.sin(S.time * 40) * 0.4 * U : 0;
-    const crater = (k) => {
-      const g = ctx.createRadialGradient(x, y, r * 0.55, x, y, r * k);
-      g.addColorStop(0, hexA(tone.pore, 0.75)); g.addColorStop(1, hexA(tone.pore, 0));
-      ctx.fillStyle = g; circle(x, y, r * k);
-    };
-    if (i.type === 'small' || i.type === 'large') {
-      crater(1.5);
-      ctx.fillStyle = `rgba(222,196,132,${0.35 + 0.5 * p})`; circle(x + jitter, y, r * (0.92 + 0.28 * dome));
-      if (i.type === 'large' && p > 0.45) drawWorm(x, y, i.angle, ((p - 0.45) / 0.55) * r * 3.4, r * 0.9, '#f1e3bb', '#251c15', i.wob + S.time * 0.6);
-      const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.05, x, y, r * s);
-      g.addColorStop(0, '#5b4738'); g.addColorStop(0.6, '#2a1f18'); g.addColorStop(1, '#140f0c');
-      ctx.fillStyle = g; blobPath(x + jitter, y - r * 0.06 * dome, r * s * 0.78, i.shape || [1, 1, 1, 1, 1, 1, 1]); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.6)';
-      ctx.beginPath(); ctx.ellipse(x - r * 0.28, y - r * 0.34, r * 0.17, r * 0.1, -0.5, 0, TAU); ctx.fill();
-    } else if (i.type === 'white') {
-      const halo = ctx.createRadialGradient(x, y, r * 0.6, x, y, r * 2.1);
-      halo.addColorStop(0, 'rgba(232,120,108,0.4)'); halo.addColorStop(1, 'rgba(232,120,108,0)');
-      ctx.fillStyle = halo; circle(x, y, r * 2.1);
-      const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.38, r * 0.05, x, y, r * 1.25 * s);
-      g.addColorStop(0, '#fffdf5'); g.addColorStop(0.45, '#f6e8c4'); g.addColorStop(0.8, '#e9cc98'); g.addColorStop(1, 'rgba(225,175,140,0)');
-      ctx.fillStyle = g; circle(x + jitter, y, r * 1.25 * s);
-      ctx.fillStyle = `rgba(232,196,104,${0.55 + 0.4 * p})`; circle(x + jitter, y + r * 0.05, r * 0.36 * s);
-      ctx.fillStyle = 'rgba(255,255,255,0.8)';
-      ctx.beginPath(); ctx.ellipse(x - r * 0.38, y - r * 0.42, r * 0.22, r * 0.12, -0.6, 0, TAU); ctx.fill();
+  function drawPlug(p) {
+    if (p.state === 'gone') return;
+    const x = toSX(p.vx), y = toSY(p.vy), r = p.r * K, prog = p.p;
+    const L = S.L, hx = -L[0], hy = -L[1];
+    const dark = set01('color');
+    const rise = Math.min(1, prog / 0.6);
+    const jitter = S.target === p && P.down ? Math.sin(S.time * 40) * 0.4 * U : 0;
+    if (p.type === 'white') {
+      const g = ctx.createRadialGradient(x + hx * r * 0.35, y + hy * r * 0.35, r * 0.05, x, y, r * 1.1);
+      g.addColorStop(0, 'rgba(255,253,240,0.95)'); g.addColorStop(0.45, 'rgba(244,228,180,0.85)'); g.addColorStop(1, 'rgba(230,190,140,0)');
+      ctx.fillStyle = g; circle(x + jitter, y, r * 1.1);
+      ctx.fillStyle = `rgba(232,196,104,${0.5 + 0.45 * prog})`; circle(x + jitter, y, r * 0.34);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.beginPath(); ctx.ellipse(x + hx * r * 0.4, y + hy * r * 0.4, r * 0.2, r * 0.12, -0.6, 0, TAU); ctx.fill();
     } else {
-      crater(1.4);
-      const exposed = i.state === 'exposed';
-      if (exposed && (S.grab === i || i.pull > 0)) {
-        let ex, ey;
-        if (S.grab === i) { ex = P.x; ey = P.y; } else { const k = i.pull / i.pullRel; ex = lerp(x, i.px, k); ey = lerp(y, i.py, k); }
-        drawWorm(x, y, Math.atan2(ey - y, ex - x), dist(x, y, ex, ey), r * (0.95 - 0.3 * i.pull), '#f3e6be', '#c0a46a', i.wob + S.time * 2);
+      const deep = TYPES[p.type].deep;
+      if ((p.type === 'large' || deep) && prog > 0.4) {
+        const lenK = (0.55 + 0.9 * set01('length'));
+        drawWorm(x, y, p.angle, ((prog - 0.4) / 0.6) * r * 2.4 * TYPES[p.type].len * lenK * 0.6, r * 0.85, '#f1e3bb', capColor(dark), p.wob + S.time * 0.5);
       }
-      const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.38, r * 0.05, x, y, r * s);
-      g.addColorStop(0, '#fcf3d8'); g.addColorStop(0.6, '#e2c98f'); g.addColorStop(1, '#bf9f62');
-      ctx.fillStyle = g; blobPath(x + jitter, y, r * s * 0.9, i.shape || [1, 1, 1, 1, 1, 1, 1]); ctx.fill();
-      ctx.fillStyle = 'rgba(70,52,30,0.8)'; circle(x + jitter, y, r * 0.3 * (exposed ? 0.6 : 1));
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.beginPath(); ctx.ellipse(x - r * 0.32, y - r * 0.38, r * 0.2, r * 0.11, -0.5, 0, TAU); ctx.fill();
-      if (exposed) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 1.5 * U;
-        ctx.setLineDash([3 * U, 3 * U]);
-        ctx.beginPath(); ctx.arc(x, y, r * 1.9 + Math.sin(S.time * 4) * U, 0, TAU); ctx.stroke();
-        ctx.setLineDash([]);
-      }
+      ctx.fillStyle = `rgba(214,188,128,${0.3 + 0.55 * prog})`; circle(x + jitter, y, r * (0.9 + 0.3 * rise));
+      ctx.fillStyle = 'rgba(30,15,8,0.28)'; blobPath(x + jitter - hx * r * 0.18 * rise, y - hy * r * 0.18 * rise + 1, r * (0.72 + 0.2 * rise), p.shape); ctx.fill();
+      const g = ctx.createRadialGradient(x + hx * r * 0.3, y + hy * r * 0.3, r * 0.05, x, y, r);
+      g.addColorStop(0, deep ? '#efe0b6' : '#6a5544'); g.addColorStop(0.55, deep ? '#c9ad74' : capColor(dark)); g.addColorStop(1, capColor(Math.min(1, dark + 0.15)));
+      ctx.fillStyle = g; blobPath(x + jitter, y, r * (0.72 + 0.2 * rise), p.shape); ctx.fill();
+      if (deep) { ctx.fillStyle = capColor(dark); circle(x + jitter, y, r * 0.3); }
+      ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.ellipse(x + hx * r * 0.32, y + hy * r * 0.32, r * 0.16, r * 0.1, -0.5, 0, TAU); ctx.fill();
+      if (p.hair) { ctx.strokeStyle = '#1a120d'; ctx.lineWidth = Math.max(1, 1.2 * K); ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + Math.cos(p.wob) * r * 1.5, y + Math.sin(p.wob) * r * 1.5, x + Math.cos(p.wob + 0.5) * r * 2.6, y + Math.sin(p.wob + 0.5) * r * 2.6); ctx.stroke(); }
     }
-    if (S.time < (S.lensUntil || 0)) {
-      ctx.strokeStyle = `rgba(150,80,255,${0.55 + 0.35 * Math.sin(S.time * 6)})`; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, TAU); ctx.stroke();
+    if (S.grab === p) {
+      const need = (40 + p.r * 2) * U;
+      const k = clamp(dist(P.x, P.y, x, y) / need, 0, 1);
+      drawWorm(x, y, Math.atan2(P.y - y, P.x - x), dist(x, y, P.x, P.y), r * (0.9 - 0.3 * k), '#f3e6be', capColor(dark), p.wob + S.time * 2);
     }
-    if (i.order && (S.pattern.type === 'sequence' || S.time < S.memoUntil || S.time < S.flashUntil)) {
-      const bx = x + r * 1.4, by = y - r * 1.4, br = 9 * U;
-      const isNext = i.order === S.nextOrder;
-      ctx.fillStyle = isNext ? '#7a4fd6' : 'rgba(255,255,255,0.95)';
-      circle(bx, by, br);
+    if (S.time < (S.lensUntil || 0)) { ctx.strokeStyle = `rgba(150,80,255,${0.55 + 0.35 * Math.sin(S.time * 6)})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, r * 2.4, 0, TAU); ctx.stroke(); }
+    if (p.order && (S.pattern.type === 'sequence' || S.time < S.memoUntil || S.time < S.flashUntil)) {
+      const bx = x + r * 1.5, by = y - r * 1.5, br = 9 * U, isNext = p.order === S.nextOrder;
+      ctx.fillStyle = isNext ? '#7a4fd6' : 'rgba(255,255,255,0.95)'; circle(bx, by, br);
       ctx.strokeStyle = '#7a4fd6'; ctx.lineWidth = 1.5 * U; ctx.beginPath(); ctx.arc(bx, by, br, 0, TAU); ctx.stroke();
       ctx.fillStyle = isNext ? '#fff' : '#4a2f8f';
       ctx.font = `800 ${Math.round(11 * U)}px -apple-system, BlinkMacSystemFont, sans-serif`;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(i.order), bx, by + 0.5);
-      ctx.textBaseline = 'alphabetic';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(p.order), bx, by + 0.5); ctx.textBaseline = 'alphabetic';
     }
+  }
+
+  function drawResidue(r) {
+    const x = toSX(r.vx), y = toSY(r.vy);
+    const a = 1 - r.wipe * 0.6;
+    if (r.white) {
+      ctx.globalAlpha = a;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r.len * K * 0.4);
+      g.addColorStop(0, 'rgba(250,240,210,0.95)'); g.addColorStop(1, 'rgba(240,215,160,0)');
+      ctx.fillStyle = g; circle(x, y, r.len * K * 0.4 + 4);
+      ctx.globalAlpha = 1;
+    } else drawWorm(x, y, r.ang, r.len * K, r.w * K, '#f0e2b8', capColor(r.dark), r.wob, a);
+    if (S.time < (S.lensUntil || 0)) { ctx.strokeStyle = 'rgba(150,80,255,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r.len * K * 0.6 + 8, 0, TAU); ctx.stroke(); }
   }
 
   function drawWormBody(x0, y0, x1, y1, wpx, col, amp, ph, alpha = 1) {
@@ -2041,318 +2337,329 @@
     const dx = (x1 - x0) / L, dy = (y1 - y0) / L, nx = -dy, ny = dx;
     const n = Math.max(6, Math.min(44, Math.round(L / 4)));
     const pts = [];
-    for (let i = 0; i <= n; i++) {
-      const t = i / n, o = Math.sin(t * 7 + ph) * amp * Math.min(1, t * 1.6);
-      pts.push([x0 + dx * L * t + nx * o, y0 + dy * L * t + ny * o]);
-    }
+    for (let i = 0; i <= n; i++) { const t = i / n, o = Math.sin(t * 7 + ph) * amp * Math.min(1, t * 1.6); pts.push([x0 + dx * L * t + nx * o, y0 + dy * L * t + ny * o]); }
     const path = (ox = 0, oy = 0) => { ctx.beginPath(); ctx.moveTo(pts[0][0] + ox, pts[0][1] + oy); for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0] + ox, pts[i][1] + oy); };
     ctx.globalAlpha = alpha; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = wpx + 2; path(1, 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.lineWidth = wpx + 2; path(-S.L[0] * 3, -S.L[1] * 3); ctx.stroke();
     ctx.strokeStyle = col[1]; ctx.lineWidth = wpx + 1.5; path(); ctx.stroke();
     ctx.strokeStyle = col[0]; ctx.lineWidth = wpx * 0.8; path(); ctx.stroke();
     ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = Math.max(1, wpx * 0.2); path(-nx * wpx * 0.18, -ny * wpx * 0.18); ctx.stroke();
     ctx.strokeStyle = hexA(col[1], 0.6); ctx.lineWidth = Math.max(1, wpx * 0.12);
-    for (let i = 2; i < pts.length - 1; i += 2) {
-      const [px, py] = pts[i];
-      ctx.beginPath(); ctx.moveTo(px + nx * wpx * 0.42, py + ny * wpx * 0.42); ctx.lineTo(px - nx * wpx * 0.42, py - ny * wpx * 0.42); ctx.stroke();
-    }
+    for (let i = 2; i < pts.length - 1; i += 2) { const [px, py] = pts[i]; ctx.beginPath(); ctx.moveTo(px + nx * wpx * 0.42, py + ny * wpx * 0.42); ctx.lineTo(px - nx * wpx * 0.42, py - ny * wpx * 0.42); ctx.stroke(); }
     const [hx, hy] = pts[pts.length - 1];
     ctx.fillStyle = col[1]; circle(hx, hy, wpx * 0.56);
     ctx.fillStyle = col[0]; circle(hx - dx * wpx * 0.1, hy - dy * wpx * 0.1, wpx * 0.42);
     ctx.fillStyle = 'rgba(45,20,20,0.75)'; circle(hx + dx * wpx * 0.24, hy + dy * wpx * 0.24, wpx * 0.12);
     ctx.globalAlpha = 1;
   }
-
+  function drawHairLine(x0, y0, x1, y1, ph, alpha = 1, bulb = false) {
+    const L = dist(x0, y0, x1, y1);
+    if (L < 1) return;
+    const nx = -(y1 - y0) / L, ny = (x1 - x0) / L, bend = Math.sin(ph) * L * 0.15;
+    ctx.globalAlpha = alpha; ctx.strokeStyle = '#1a120d'; ctx.lineWidth = Math.max(1, 1.4 * K); ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.quadraticCurveTo((x0 + x1) / 2 + nx * bend, (y0 + y1) / 2 + ny * bend, x1, y1); ctx.stroke();
+    if (bulb) { ctx.fillStyle = '#f2e6c8'; circle(x0, y0, Math.max(2, 2.4 * K)); }
+    ctx.globalAlpha = 1;
+  }
   function drawWormEntity(w) {
     const hx = toSX(w.vx), hy = toSY(w.vy), r = w.r * K;
-    if (w.red > 0.01) {
-      const g = ctx.createRadialGradient(hx, hy, 0, hx, hy, r * 4);
-      g.addColorStop(0, `rgba(205,68,66,${0.5 * w.red})`); g.addColorStop(1, 'rgba(205,68,66,0)');
-      ctx.fillStyle = g; circle(hx, hy, r * 4);
+    if (w.kind === 'worm') {
+      const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, r * 1.4);
+      hg.addColorStop(0, 'rgba(35,12,10,0.9)'); hg.addColorStop(0.65, 'rgba(95,35,30,0.6)'); hg.addColorStop(1, 'rgba(150,70,60,0)');
+      ctx.fillStyle = hg; circle(hx, hy, r * 1.4);
     }
-    const hg = ctx.createRadialGradient(hx, hy, 0, hx, hy, r * 1.4);
-    hg.addColorStop(0, 'rgba(35,12,10,0.9)'); hg.addColorStop(0.65, 'rgba(95,35,30,0.6)'); hg.addColorStop(1, 'rgba(150,70,60,0)');
-    ctx.fillStyle = hg; circle(hx, hy, r * 1.4);
     if (w.state === 'done') return;
     const grabbed = S.wgrab === w;
     const [tx, ty] = grabbed ? [P.x, P.y] : wormTip(w);
-    if (S.time < (S.lensUntil || 0)) {
-      ctx.strokeStyle = `rgba(150,80,255,${0.55 + 0.35 * Math.sin(S.time * 6)})`; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(hx, hy, r * 3, 0, TAU); ctx.stroke();
-    }
+    if (S.time < (S.lensUntil || 0)) { ctx.strokeStyle = `rgba(150,80,255,${0.55 + 0.35 * Math.sin(S.time * 6)})`; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(hx, hy, Math.max(r * 3, 14), 0, TAU); ctx.stroke(); }
     if (dist(hx, hy, tx, ty) < 1) return;
-    const amp = grabbed ? r * 0.7 * (1 - Math.min(1, w.tension)) : r * 0.9;
-    drawWormBody(hx, hy, tx, ty, r * 1.4, w.col, amp, S.time * 8 + w.wob);
+    if (w.kind === 'hair') drawHairLine(hx, hy, tx, ty, w.wob);
+    else drawWormBody(hx, hy, tx, ty, r * 1.4, w.col, grabbed ? r * 0.7 * (1 - Math.min(1, w.tension)) : r * 0.9, S.time * 8 + w.wob);
     if (grabbed) {
       const t = Math.min(1, w.tension);
       ctx.strokeStyle = `rgb(${Math.round(80 + 175 * t)},${Math.round(200 - 150 * t)},90)`; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.arc(tx, ty, r * 2.2, 0, TAU); ctx.stroke();
+      ctx.beginPath(); ctx.arc(tx, ty, Math.max(r * 2.2, 12), 0, TAU); ctx.stroke();
     }
   }
 
-  // Capa de preparación (piel): gris donde falta limpiar, espuma real donde ya se frotó
-  const warmCanvas = document.createElement('canvas'); warmCanvas.width = GW; warmCanvas.height = GW;
-  const warmCtx = warmCanvas.getContext('2d');
-  const warmImg = warmCtx.createImageData(GW, GW);
-  const foamCanvas = document.createElement('canvas'); foamCanvas.width = GW; foamCanvas.height = GW;
-  const foamCtx = foamCanvas.getContext('2d');
-  const foamImg = foamCtx.createImageData(GW, GW);
-  function maskedTex(tex, alphaCanvas, alpha) {
-    const sc = S.scratch, sg = sc.getContext('2d'), cd = S.cd;
-    sg.globalCompositeOperation = 'source-over'; sg.globalAlpha = 1;
-    sg.clearRect(0, 0, sc.width, sc.height);
-    sg.drawImage(tex, 0, 0);
-    sg.globalCompositeOperation = 'destination-in'; sg.imageSmoothingEnabled = true;
-    sg.drawImage(alphaCanvas, cd * OX, cd * OY, cd * 1000 * K, cd * 1000 * K);
-    sg.globalCompositeOperation = 'source-over';
+  function stripCorners(st) { return [toSX(st.vx - st.w / 2), toSY(st.vy - st.h / 2), st.w * K, st.h * K]; }
+  function stripPath(x, y, w, h) {
+    const p = new Path2D(), k = h * 0.28;
+    p.moveTo(x + k, y); p.quadraticCurveTo(x + w / 2, y + h * 0.18, x + w - k, y);
+    p.quadraticCurveTo(x + w, y, x + w, y + k); p.lineTo(x + w, y + h - k);
+    p.quadraticCurveTo(x + w, y + h, x + w - k, y + h); p.quadraticCurveTo(x + w / 2, y + h * 0.82, x + k, y + h);
+    p.quadraticCurveTo(x, y + h, x, y + h - k); p.lineTo(x, y + k); p.quadraticCurveTo(x, y, x + k, y); p.closePath();
+    return p;
+  }
+  function drawSpike(x, y, r, len, white, dark, scale = 1) {
+    const w = Math.max(2, r * 0.9 * scale), hgt = Math.max(3, len * r * 1.4 * scale);
+    const g = ctx.createLinearGradient(x - w / 2, 0, x + w / 2, 0);
+    g.addColorStop(0, white ? '#e9dcbc' : '#d7c391'); g.addColorStop(0.45, white ? '#fff8e6' : '#f6ebc8'); g.addColorStop(1, white ? '#d9c79a' : '#bfa66e');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.moveTo(x - w / 2, y); ctx.lineTo(x - w * 0.38, y - hgt); ctx.quadraticCurveTo(x, y - hgt - w * 0.4, x + w * 0.38, y - hgt); ctx.lineTo(x + w / 2, y); ctx.closePath(); ctx.fill();
+    if (!white) { ctx.fillStyle = capColor(dark); ctx.beginPath(); ctx.ellipse(x, y - hgt, w * 0.4, w * 0.25, 0, 0, TAU); ctx.fill(); }
+  }
+  function drawStrip() {
+    const st = S.strip;
+    if (!st || st.state === 'view') return;
+    const [x, y, w, h] = stripCorners(st);
+    const dryK = st.state === 'drying' ? st.t / st.dry : 1;
     ctx.save();
-    ctx.translate(OX, OY); ctx.scale(K, K); ctx.clip(S.scene.mask);
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.globalAlpha = alpha;
-    ctx.drawImage(sc, 0, 0, canvas.width, canvas.height);
+    const path = stripPath(x, y, w, h);
+    ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 8; ctx.shadowOffsetY = 3;
+    ctx.fillStyle = `rgba(${Math.round(lerp(236, 246, dryK))},${Math.round(lerp(232, 241, dryK))},${Math.round(lerp(222, 232, dryK))},${0.78 + 0.14 * dryK})`;
+    if (st.state === 'peeling') {
+      const cut = st.from === -1 ? x + w * st.peel : x + w * (1 - st.peel);
+      ctx.save(); ctx.beginPath();
+      if (st.from === -1) ctx.rect(cut, y - 10, x + w - cut + 10, h + 20); else ctx.rect(x - 10, y - 10, cut - x + 10, h + 20);
+      ctx.clip(); ctx.fill(path); ctx.restore();
+      ctx.shadowColor = 'transparent';
+      ctx.save();
+      const lift = Math.min(1, st.peel * 1.6);
+      ctx.translate(cut, y + h / 2); ctx.scale(st.from === -1 ? -1 : 1, 1);
+      const pw = w * st.peel;
+      ctx.fillStyle = '#fbf7ef';
+      ctx.beginPath(); ctx.moveTo(0, -h / 2); ctx.quadraticCurveTo(pw * 0.5, -h / 2 - 30 * lift, pw, -h / 2 - 50 * lift); ctx.lineTo(pw, h / 2 - 50 * lift); ctx.quadraticCurveTo(pw * 0.5, h / 2 - 30 * lift, 0, h / 2); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.stroke();
+      for (const sp of st.spikes) {
+        const along = st.from === -1 ? sp.u + 0.5 : 0.5 - sp.u;
+        const px = along * w, py = sp.v * h - 50 * lift * (px / Math.max(1, pw));
+        drawSpike(px, py + 4, sp.r * K * 0.8, sp.len, sp.white, sp.dark, 0.7);
+      }
+      ctx.restore();
+    } else {
+      ctx.fill(path);
+      ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 1; ctx.stroke(path);
+      ctx.fillStyle = 'rgba(0,0,0,0.04)';
+      for (let i = 0; i < 40; i++) { ctx.beginPath(); ctx.arc(x + ((i * 37) % 100) / 100 * w, y + ((i * 53) % 100) / 100 * h, 1.2, 0, TAU); ctx.fill(); }
+      if (st.state === 'drying') {
+        ctx.strokeStyle = 'rgba(122,79,214,0.85)'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(x + w / 2, y + h / 2, 16, -Math.PI / 2, -Math.PI / 2 + TAU * dryK); ctx.stroke();
+      } else if (st.state === 'ready') {
+        const pulse = 0.5 + 0.5 * Math.sin(S.time * 5);
+        ctx.fillStyle = `rgba(122,79,214,${0.5 + 0.4 * pulse})`;
+        circle(x + 12, y + h / 2, 7); circle(x + w - 12, y + h / 2, 7);
+      }
+    }
     ctx.restore();
   }
-  function drawWarm() {
-    if (!S.tex) return;
-    const d = warmImg.data, f = foamImg.data, prep = S.phase === 'prep';
-    const wet = prep ? 1 : Math.max(0, 1 - (S.time - (S.mainStart || 0)) / 5);
-    for (let i = 0; i < GW * GW; i++) {
-      const w = S.warm[i], o = i * 4;
-      d[o] = 196; d[o + 1] = 204; d[o + 2] = 214; d[o + 3] = prep ? 255 * (1 - w) * 0.42 : 0;
-      f[o] = 255; f[o + 1] = 255; f[o + 2] = 255; f[o + 3] = 255 * w * (prep ? 0.95 : 0.9 * wet);
-    }
-    warmCtx.putImageData(warmImg, 0, 0);
-    foamCtx.putImageData(foamImg, 0, 0);
-    if (prep) {
-      ctx.save(); ctx.translate(OX, OY); ctx.scale(K, K); ctx.clip(S.scene.mask);
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(warmCanvas, 0, 0, 1000, 1000);
-      ctx.restore();
-    }
-    if (prep || wet > 0) maskedTex(S.tex.foam, foamCanvas, 1);
-    if (!prep) maskedTex(S.tex.shine, foamCanvas, 0.18 + 0.2 * wet);
-  }
-
-  function ensureGrids() {
-    if (S.grids) return;
-    S.grids = {};
-    for (const k of ['stain', 'mud', 'dust', 'crust', 'foam', 'shine', 'remain']) {
-      const c = document.createElement('canvas'); c.width = GC; c.height = GC;
-      const g = c.getContext('2d');
-      S.grids[k] = { c, g, img: g.createImageData(GC, GC) };
-    }
-  }
-  function updateDirtImages() {
-    ensureGrids();
-    const d = S.dirt, G = S.grids;
-    const A = {}; for (const k in G) A[k] = G[k].img.data;
-    for (let i = 0; i < GC * GC; i++) {
-      const o = i * 4, m = S.cmask[i] ? 255 : 0, gr = S.grain[i];
-      for (const k in A) { A[k][o] = 255; A[k][o + 1] = 255; A[k][o + 2] = 255; }
-      A.stain[o + 3] = m * clamp(d.stain[i] * 0.85 * gr, 0, 1);
-      A.mud[o + 3] = m * clamp(d.mud[i] * 1.1 * gr, 0, 1);
-      A.dust[o + 3] = m * clamp(d.dust[i] * 0.9 * gr, 0, 1);
-      A.crust[o + 3] = m * clamp(d.crust[i] * 1.3, 0, 1);
-      A.foam[o + 3] = m * clamp(d.foam[i] * 0.95, 0, 1);
-      A.shine[o + 3] = m * clamp(d.shine[i], 0, 1);
-      const rem = d.stain[i] + d.mud[i] + d.dust[i] + d.crust[i];
-      A.remain[o] = 170; A.remain[o + 1] = 90; A.remain[o + 2] = 255; A.remain[o + 3] = m && rem > 0.06 ? 210 : 0;
-    }
-    for (const k in G) G[k].g.putImageData(G[k].img, 0, 0);
-    S.dirtDirty = false; S.compDirty = true;
-  }
-
-  function buildComposite() {
-    const T = S.tex, comp = S.comp, g = comp.getContext('2d'), sc = S.scratch, sg = sc.getContext('2d'), cd = S.cd;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, comp.width, comp.height);
-    g.save();
-    g.setTransform(cd * K, 0, 0, cd * K, cd * OX, cd * OY); g.clip(S.scene.mask);
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    for (const k of ['stain', 'mud', 'dust', 'crust', 'foam', 'shine']) {
-      sg.globalCompositeOperation = 'source-over'; sg.clearRect(0, 0, sc.width, sc.height);
-      sg.drawImage(T[k], 0, 0);
-      sg.globalCompositeOperation = 'destination-in'; sg.imageSmoothingEnabled = true;
-      sg.drawImage(S.grids[k].c, cd * OX, cd * OY, cd * 1000 * K, cd * 1000 * K);
-      g.globalAlpha = k === 'shine' ? 0.45 : 1;
-      g.drawImage(sc, 0, 0);
-    }
-    g.globalAlpha = 1; g.restore();
-    sg.globalCompositeOperation = 'source-over';
-    S.compDirty = false; S.lastComp = performance.now();
-  }
-
-  function drawDirt() {
-    if (!S.tex || !S.comp) return;
-    if (S.dirtDirty) updateDirtImages();
-    if (S.compDirty && (!S.lastComp || performance.now() - S.lastComp > 50)) buildComposite();
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(S.comp, 0, 0, canvas.width, canvas.height); ctx.restore();
-    if (S.scratches.length) {
-      ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.2; ctx.lineCap = 'round';
-      for (const sx of S.scratches) {
-        const x = toSX(sx.vx), y = toSY(sx.vy), l = sx.l * K;
-        ctx.beginPath(); ctx.moveTo(x - Math.cos(sx.a) * l, y - Math.sin(sx.a) * l); ctx.lineTo(x + Math.cos(sx.a) * l, y + Math.sin(sx.a) * l); ctx.stroke();
-      }
-    }
-    if (S.time < (S.lensUntil || 0) && S.grids) {
-      ctx.save(); ctx.translate(OX, OY); ctx.scale(K, K); ctx.clip(S.scene.mask);
-      ctx.globalAlpha = 0.25 + 0.2 * Math.sin(S.time * 6);
-      ctx.imageSmoothingEnabled = true;
-      ctx.drawImage(S.grids.remain.c, 0, 0, 1000, 1000);
-      ctx.restore();
-    }
-    if (S.pattern && S.pattern.type === 'zones' && S.phase === 'main' && S.curZone >= 0 && S.curZone < 3) {
-      ctx.save(); ctx.translate(OX, OY); ctx.scale(K, K); ctx.clip(S.scene.mask);
-      for (let z = 0; z < 3; z++) {
-        if (z === S.curZone) continue;
-        ctx.fillStyle = z < S.curZone ? 'rgba(255,255,255,0.05)' : 'rgba(255,255,255,0.3)';
-        ctx.fillRect(S.zoneMid[z] - S.zoneHalf, 0, S.zoneHalf * 2, 1000);
-      }
-      ctx.restore();
-      for (let z = 0; z < 3; z++) {
-        const x = toSX(S.zoneMid[z]), y = Math.max(toSY(70), 26);
-        ctx.fillStyle = z === S.curZone ? '#7a4fd6' : z < S.curZone ? 'rgba(122,79,214,0.35)' : 'rgba(255,255,255,0.92)';
-        circle(x, y, 12 * U);
-        ctx.fillStyle = z === S.curZone ? '#fff' : '#4a2f8f';
-        ctx.font = `800 ${Math.round(13 * U)}px -apple-system, BlinkMacSystemFont, sans-serif`;
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(String(z + 1), x, y + 0.5);
-        ctx.textBaseline = 'alphabetic';
-      }
-    }
+  function drawStripView() {
+    const st = S.strip;
+    if (!st || st.state !== 'view') return;
+    const a = Math.min(1, st.t * 3) * Math.min(1, (3.2 - st.t) * 3);
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.fillStyle = 'rgba(20,14,12,0.78)'; ctx.fillRect(0, 0, W, H);
+    const w = Math.min(W * 0.86, 520), h = w * (st.h / st.w), x = (W - w) / 2, y = H / 2 - h / 2 + 10;
+    ctx.fillStyle = '#fbf7ef'; ctx.fill(stripPath(x, y, w, h));
+    st.spikes.forEach((sp) => drawSpike(x + (sp.u + 0.5) * w, y + (sp.v + 0.5) * h, (sp.r / st.w) * w * 1.1, sp.len * 1.3, sp.white, sp.dark, 1));
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+    ctx.font = '800 20px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillText(st.spikes.length ? `¡Mira! Salieron ${st.spikes.length}` : 'No salió nada esta vez', W / 2, y - 24);
+    ctx.font = '600 13px -apple-system, BlinkMacSystemFont, sans-serif';
+    ctx.fillText('Toca para seguir', W / 2, y + h + 34);
+    ctx.restore();
   }
 
   function drawTool() {
-    ctx.save(); ctx.translate(P.x, P.y); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    const t = S.tool;
-    if (t === 'loop') {
+    const t = S.tool, x = P.x, y = P.y;
+    ctx.save(); ctx.translate(x, y); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    if (t === 'extractor') {
       const L = byId(TOOL_SKINS.loop, save.equipped.loop);
       const tg = S.target;
-      const rr = (tg ? tg.r * K * 2.1 : 13 * U) * (P.down ? 0.92 : 1);
-      const hx = rr * 0.72, hy = rr * 0.72;
-      ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 5 * U;
+      const rr2 = (tg ? tg.r * K * 2 : 12 * U) * (P.down ? 0.92 : 1);
+      const hx = rr2 * 0.72, hy = rr2 * 0.72;
+      ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.lineWidth = 5 * U;
       ctx.beginPath(); ctx.moveTo(hx + 1, hy + 3); ctx.lineTo(hx + 58 * U + 1, hy + 62 * U + 3); ctx.stroke();
-      ctx.strokeStyle = L.color; ctx.lineWidth = 4.5 * U;
-      ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + 58 * U, hy + 62 * U); ctx.stroke();
-      ctx.strokeStyle = L.shine; ctx.lineWidth = 1.2 * U;
-      ctx.beginPath(); ctx.moveTo(hx + 4 * U, hy + 2 * U); ctx.lineTo(hx + 50 * U, hy + 51 * U); ctx.stroke();
-      ctx.lineWidth = 2.6 * U; ctx.strokeStyle = 'rgba(0,0,0,0.2)';
-      ctx.beginPath(); ctx.arc(1, 2, rr, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = L.color; ctx.beginPath(); ctx.arc(0, 0, rr, 0, TAU); ctx.stroke();
-      ctx.strokeStyle = L.shine; ctx.lineWidth = 1 * U; ctx.beginPath(); ctx.arc(0, 0, rr, Math.PI * 1.05, Math.PI * 1.6); ctx.stroke();
+      ctx.strokeStyle = L.color; ctx.lineWidth = 4.5 * U; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + 58 * U, hy + 62 * U); ctx.stroke();
+      ctx.strokeStyle = L.shine; ctx.lineWidth = 1.2 * U; ctx.beginPath(); ctx.moveTo(hx + 4 * U, hy + 2 * U); ctx.lineTo(hx + 50 * U, hy + 51 * U); ctx.stroke();
+      ctx.lineWidth = 2.6 * U; ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.arc(1, 2, rr2, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = L.color; ctx.beginPath(); ctx.arc(0, 0, rr2, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = L.shine; ctx.lineWidth = 1 * U; ctx.beginPath(); ctx.arc(0, 0, rr2, Math.PI * 1.05, Math.PI * 1.6); ctx.stroke();
     } else if (t === 'tweezer') {
       const T = byId(TOOL_SKINS.tweezer, save.equipped.tweezer);
-      const gap = S.grab ? 1.2 * U : 6 * U;
+      const gap = S.grab || S.wgrab ? 1.2 * U : 6 * U;
       ctx.rotate(-0.6);
       for (const side of [-1, 1]) {
-        ctx.beginPath();
-        ctx.moveTo(side * gap * 0.5, 0); ctx.lineTo(side * (gap * 0.5 + 2.2 * U), 2 * U);
+        ctx.beginPath(); ctx.moveTo(side * gap * 0.5, 0); ctx.lineTo(side * (gap * 0.5 + 2.2 * U), 2 * U);
         ctx.lineTo(side * 10 * U, 76 * U); ctx.lineTo(side * 3 * U, 76 * U); ctx.closePath();
         ctx.fillStyle = T.color; ctx.fill(); ctx.strokeStyle = T.edge; ctx.lineWidth = 1 * U; ctx.stroke();
       }
       ctx.fillStyle = T.edge; ctx.fillRect(-10 * U, 74 * U, 20 * U, 8 * U);
+    } else if (t === 'suction') {
+      const R = 30 * U, str = [0.55, 1, 1.6][S.suction];
+      ctx.fillStyle = `rgba(200,225,240,${P.down ? 0.28 : 0.16})`; circle(0, 0, R);
+      ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(0, 0, R, 0, TAU); ctx.stroke();
+      ctx.strokeStyle = 'rgba(80,120,160,0.6)'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(0, 0, R * 0.55 + (P.down ? Math.sin(S.time * 30) * str : 0), 0, TAU); ctx.stroke();
+      ctx.fillStyle = '#e8ecf0'; ctx.save(); ctx.rotate(0.5); ctx.fillRect(-7 * U, R, 14 * U, 70 * U); ctx.fillStyle = '#7a8a9a'; ctx.fillRect(-7 * U, R + 20 * U, 14 * U, 6 * U); ctx.restore();
+    } else if (t === 'towel' || t === 'wipe' || t === 'cold') {
+      const R = (t === 'cold' ? 42 : 48) * U;
+      const col = t === 'towel' ? (S.caseId === 'eye' ? 'rgba(170,215,255,0.35)' : 'rgba(255,250,240,0.55)') : t === 'wipe' ? 'rgba(245,250,255,0.6)' : 'rgba(255,255,255,0.75)';
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      if (t === 'wipe') { roundRectPath(ctx, -R, -R * 0.75, R * 2, R * 1.5, 10); }
+      else { for (let k = 0; k < 18; k++) { const a = (k / 18) * TAU, q = R * (0.92 + 0.08 * Math.sin(k * 3.1)); if (k) ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q); else ctx.moveTo(Math.cos(a) * q, Math.sin(a) * q); } ctx.closePath(); }
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 1.5; ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,0.04)';
+      for (let k = 0; k < 24; k++) circle(Math.cos(k * 2.4) * R * 0.7 * ((k % 5) / 5), Math.sin(k * 2.4) * R * 0.7 * ((k % 5) / 5), 2);
+    } else if (t === 'strip') {
+      ctx.fillStyle = 'rgba(250,246,238,0.75)'; ctx.fill(stripPath(-34 * U, -12 * U, 68 * U, 24 * U));
     } else if (t === 'brush') {
       const B = byId(TOOL_SKINS.brush, save.equipped.brush);
-      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.5 * U; ctx.setLineDash([4 * U, 5 * U]);
-      ctx.beginPath(); ctx.arc(0, 0, 44 * U, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.5 * U; ctx.setLineDash([4 * U, 5 * U]); ctx.beginPath(); ctx.arc(0, 0, 46 * U, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
       const wig = P.down ? Math.sin(performance.now() / (B.id === 'br-electric' ? 18 : 60)) * 2 * U : 0;
       ctx.rotate(-0.35); ctx.translate(wig, 0);
-      ctx.fillStyle = B.bristle;
-      for (let k = -5; k <= 5; k++) ctx.fillRect(k * 4.2 * U - 1.2 * U, -4 * U, 2.4 * U, 16 * U);
-      ctx.fillStyle = B.color;
-      ctx.beginPath(); ctx.moveTo(-26 * U, -4 * U); ctx.lineTo(26 * U, -4 * U); ctx.lineTo(22 * U, -18 * U); ctx.lineTo(-22 * U, -18 * U); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = B.bristle; for (let k = -5; k <= 5; k++) ctx.fillRect(k * 4.2 * U - 1.2 * U, -4 * U, 2.4 * U, 16 * U);
+      ctx.fillStyle = B.color; ctx.beginPath(); ctx.moveTo(-26 * U, -4 * U); ctx.lineTo(26 * U, -4 * U); ctx.lineTo(22 * U, -18 * U); ctx.lineTo(-22 * U, -18 * U); ctx.closePath(); ctx.fill();
       ctx.fillRect(-5 * U, -60 * U, 10 * U, 44 * U);
-      ctx.fillStyle = 'rgba(255,255,255,0.3)'; ctx.fillRect(-3 * U, -58 * U, 3 * U, 40 * U);
     } else if (t === 'scraper') {
       const C = byId(TOOL_SKINS.scraper, save.equipped.scraper);
       ctx.rotate(-0.7);
-      ctx.fillStyle = C.color;
-      ctx.beginPath(); ctx.moveTo(-16 * U, 0); ctx.lineTo(16 * U, 0); ctx.lineTo(10 * U, -22 * U); ctx.lineTo(-10 * U, -22 * U); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = C.color; ctx.beginPath(); ctx.moveTo(-16 * U, 0); ctx.lineTo(16 * U, 0); ctx.lineTo(10 * U, -22 * U); ctx.lineTo(-10 * U, -22 * U); ctx.closePath(); ctx.fill();
       ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.lineWidth = 1 * U; ctx.stroke();
       ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(-14 * U, -3 * U, 28 * U, 2 * U);
       ctx.fillStyle = C.handle; ctx.fillRect(-4.5 * U, -72 * U, 9 * U, 52 * U);
-    } else if (t === 'calm') {
+    } else if (t === 'cream') {
       const A = byId(TOOL_SKINS.calm, save.equipped.calm);
-      ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5 * U; ctx.setLineDash([4 * U, 5 * U]);
-      ctx.beginPath(); ctx.arc(0, 0, 50 * U, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.5 * U; ctx.setLineDash([4 * U, 5 * U]); ctx.beginPath(); ctx.arc(0, 0, 50 * U, 0, TAU); ctx.stroke(); ctx.setLineDash([]);
       ctx.rotate(0.7);
       ctx.fillStyle = '#f4f7f9'; ctx.fillRect(-3.5 * U, 8 * U, 7 * U, 60 * U);
       ctx.fillStyle = hexA(A.gel, 0.9); ctx.beginPath(); ctx.ellipse(0, 0, 9 * U, 14 * U, 0, 0, TAU); ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.ellipse(-3 * U, -4 * U, 2.5 * U, 5 * U, 0, 0, TAU); ctx.fill();
     }
     ctx.restore();
+    if (P.type === 'touch' && P.down && save.settings.toolPos === 'above') {
+      ctx.fillStyle = 'rgba(255,255,255,0.35)'; circle(P.rx, P.ry, 10);
+    }
   }
-
   function drawSpark(x, y, s, a) {
-    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = a;
-    ctx.fillStyle = '#fffbe6';
-    ctx.beginPath();
-    for (let k = 0; k < 8; k++) { const r = k % 2 ? s * 0.25 : s; const ang = (k / 8) * TAU; ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r); }
-    ctx.closePath(); ctx.fill();
-    ctx.restore();
+    ctx.save(); ctx.translate(x, y); ctx.globalAlpha = a; ctx.fillStyle = '#fffbe6';
+    ctx.beginPath(); for (let k = 0; k < 8; k++) { const r = k % 2 ? s * 0.25 : s, ang = (k / 8) * TAU; ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r); }
+    ctx.closePath(); ctx.fill(); ctx.restore();
   }
 
   function render() {
-    if (!S || !baseLayer) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
+    if (!S || !S.lit) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); return; }
+    processLighting();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.drawImage(baseLayer, 0, 0);
-    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     const tone = sceneTone();
-
-    if (S.engine === 'skin') drawWarm(); else drawDirt();
-
-    for (const m of S.marks) {
-      if (m.red < 0.01) continue;
-      const x = toSX(m.vx), y = toSY(m.vy), R = 16 * U;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, R);
-      g.addColorStop(0, `rgba(214,74,74,${0.45 * m.red})`); g.addColorStop(1, 'rgba(214,74,74,0)');
-      ctx.fillStyle = g; circle(x, y, R);
+    ctx.fillStyle = S.kind === 'skin' ? tone.deep : SCENES[S.caseId].skin ? byId(THEMES, save.equipped.bg).towel : '#b98c5c';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = true;
+    // Bandas fuera de la textura: color medio de la escena con sombra suave hacia el borde
+    if (!S.bandCol || S.time - (S.bandAt || -9) > 1.5) {
+      const c1 = document.createElement('canvas'); c1.width = 1; c1.height = 1;
+      const g1 = c1.getContext('2d'); g1.drawImage(S.lit, 0, 0, 1, 1);
+      const d = g1.getImageData(0, 0, 1, 1).data;
+      S.bandCol = `rgb(${d[0]},${d[1]},${d[2]})`; S.bandAt = S.time;
     }
-    if (S.engine === 'skin') for (const i of S.imps) drawImp(i, tone);
-    for (const w of S.worms || []) drawWormEntity(w);
-
+    ctx.fillStyle = S.bandCol; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform((DPR * K) / S.ts, 0, 0, (DPR * K) / S.ts, DPR * OX, DPR * OY);
+    ctx.drawImage(S.lit, 0, 0);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (S.scratches.length) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.2; ctx.lineCap = 'round';
+      for (const s of S.scratches) { const x = toSX(s.vx), y = toSY(s.vy), l = s.l * K; ctx.beginPath(); ctx.moveTo(x - Math.cos(s.a) * l, y - Math.sin(s.a) * l); ctx.lineTo(x + Math.cos(s.a) * l, y + Math.sin(s.a) * l); ctx.stroke(); }
+    }
+    if (S.dirt && S.time < (S.lensUntil || 0)) {
+      const pulse = 0.35 + 0.25 * Math.sin(S.time * 6), cv = 1000 / GC, d = S.dirt;
+      ctx.fillStyle = `rgba(150,80,255,${pulse})`;
+      for (let i = 0; i < GC * GC; i += 2) { if (!S.cmask[i]) continue; if (d.dust[i] + d.mud[i] + d.crust[i] + d.stain[i] > 0.08) { ctx.fillRect(toSX((i % GC) * cv), toSY(Math.floor(i / GC) * cv), cv * K * 1.6, cv * K); } }
+    }
+    if (S.pattern && S.pattern.type === 'zones' && S.curZone >= 0 && S.curZone < 3) {
+      for (let z = 0; z < 3; z++) {
+        if (z !== S.curZone && z > S.curZone) { ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(toSX(S.zoneMid[z] - S.zoneHalf), 0, S.zoneHalf * 2 * K, H); }
+        const x = toSX(S.zoneMid[z]), y = 150;
+        ctx.fillStyle = z === S.curZone ? '#7a4fd6' : z < S.curZone ? 'rgba(122,79,214,0.35)' : 'rgba(255,255,255,0.92)'; circle(x, y, 12 * U);
+        ctx.fillStyle = z === S.curZone ? '#fff' : '#4a2f8f'; ctx.font = `800 ${Math.round(13 * U)}px -apple-system, sans-serif`;
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(z + 1), x, y + 0.5); ctx.textBaseline = 'alphabetic';
+      }
+    }
+    for (const r of S.residues) drawResidue(r);
+    for (const p of S.imps) drawPlug(p);
+    for (const w of S.worms) drawWormEntity(w);
+    drawStrip();
     const gelCol = byId(TOOL_SKINS.calm, save.equipped.calm).gel;
-    for (const g of S.gel) { ctx.fillStyle = hexA(gelCol, 0.28 * g.life); circle(g.x, g.y, 18 * U * (0.6 + 0.4 * g.life)); }
-
+    for (const g of S.gel) { ctx.fillStyle = hexA(gelCol, 0.25 * g.life); circle(g.x, g.y, 18 * U * (0.6 + 0.4 * g.life)); }
     for (const p of S.particles) {
       const a = clamp(p.life / p.max, 0, 1);
       if (p.kind === 'strand') drawWorm(p.x, p.y, p.ang, p.len, p.w, p.base, p.tip, p.ang * 2, a);
-      else if (p.kind === 'wormfly') drawWormBody(p.x, p.y, p.x + Math.cos(p.ang) * p.len, p.y + Math.sin(p.ang) * p.len, p.w, p.col, p.w * 0.8, S.time * 14, a);
-      else if (p.kind === 'bubble') {
-        ctx.strokeStyle = `rgba(255,255,255,${0.8 * a})`; ctx.lineWidth = 1;
-        ctx.fillStyle = `rgba(255,255,255,${0.25 * a})`;
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, TAU); ctx.fill(); ctx.stroke();
-      } else if (p.kind === 'spark') drawSpark(p.x, p.y, p.size, a);
-      else if (p.kind === 'chip') {
-        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.ang); ctx.globalAlpha = a;
-        ctx.fillStyle = p.color; ctx.fillRect(-p.size, -p.size * 0.6, p.size * 2, p.size * 1.2);
-        ctx.restore();
-      } else { ctx.globalAlpha = a; ctx.fillStyle = p.color; circle(p.x, p.y, p.size); ctx.globalAlpha = 1; }
+      else if (p.kind === 'wormfly') { if (p.hair) drawHairLine(p.x, p.y, p.x + Math.cos(p.ang) * p.len, p.y + Math.sin(p.ang) * p.len, S.time * 8, a, true); else drawWormBody(p.x, p.y, p.x + Math.cos(p.ang) * p.len, p.y + Math.sin(p.ang) * p.len, p.w, p.col, p.w * 0.8, S.time * 14, a); }
+      else if (p.kind === 'suck') { const k = 1 - a; ctx.globalAlpha = a; ctx.fillStyle = '#e8d6a6'; circle(lerp(p.x, p.tx, k), lerp(p.y, p.ty, k), p.size * a); ctx.globalAlpha = 1; }
+      else if (p.kind === 'bubble') { ctx.strokeStyle = `rgba(255,255,255,${0.8 * a})`; ctx.lineWidth = 1; ctx.fillStyle = `rgba(255,255,255,${0.25 * a})`; ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, TAU); ctx.fill(); ctx.stroke(); }
+      else if (p.kind === 'steam') { const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.size); g.addColorStop(0, `rgba(255,255,255,${0.3 * a})`); g.addColorStop(1, 'rgba(255,255,255,0)'); ctx.fillStyle = g; circle(p.x, p.y, p.size); }
+      else if (p.kind === 'drop') { ctx.fillStyle = `rgba(200,230,255,${0.8 * a})`; circle(p.x, p.y, p.size); }
+      else if (p.kind === 'spark') drawSpark(p.x, p.y, p.size, a);
+      else if (p.kind === 'chip') { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.ang); ctx.globalAlpha = a; ctx.fillStyle = p.color; ctx.fillRect(-p.size, -p.size * 0.6, p.size * 2, p.size * 1.2); ctx.restore(); }
+      else { ctx.globalAlpha = a; ctx.fillStyle = p.color; circle(p.x, p.y, p.size); ctx.globalAlpha = 1; }
     }
-
     ctx.textAlign = 'center';
     ctx.font = `800 ${Math.round(15 * U)}px -apple-system, BlinkMacSystemFont, sans-serif`;
-    for (const f of S.floats) {
-      ctx.globalAlpha = clamp(f.life, 0, 1);
-      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillText(f.text, f.x + 1, f.y + 2);
-      ctx.fillStyle = '#fff6d6'; ctx.fillText(f.text, f.x, f.y);
-    }
+    for (const f of S.floats) { ctx.globalAlpha = clamp(f.life, 0, 1); ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillText(f.text, f.x + 1, f.y + 2); ctx.fillStyle = '#fff6d6'; ctx.fillText(f.text, f.x, f.y); }
     ctx.globalAlpha = 1;
-
+    if (S.mask && S.maskT != null && S.maskT < 2.4) {
+      S.maskT += 1 / 60;
+      const a = Math.sin(Math.min(1, S.maskT / 2.4) * Math.PI) * 0.85;
+      ctx.fillStyle = `rgba(250,250,252,${a})`;
+      ctx.beginPath(); roundRectPath(ctx, W * 0.08, H * 0.06, W * 0.84, H * 0.88, 60); ctx.fill();
+    }
     if (S.time < S.memoUntil) {
-      const left = Math.ceil(S.memoUntil - S.time);
-      const w = 150, h = 30, x = W / 2 - w / 2, y = H - h - 58;
-      ctx.fillStyle = 'rgba(122,79,214,0.88)';
-      ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fill();
-      ctx.fillStyle = '#fff'; ctx.font = '700 14px -apple-system, sans-serif';
-      ctx.textBaseline = 'middle'; ctx.fillText(`Memoriza... ${left}`, W / 2, y + h / 2); ctx.textBaseline = 'alphabetic';
+      const w = 150, h = 30, x = W / 2 - w / 2, y = H - h - 70;
+      ctx.fillStyle = 'rgba(122,79,214,0.88)'; ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#fff'; ctx.font = '700 14px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
+      ctx.fillText(`Memoriza... ${Math.ceil(S.memoUntil - S.time)}`, W / 2, y + h / 2); ctx.textBaseline = 'alphabetic';
     }
-    if ((P.hover || P.down) && S.phase !== 'done') {
+    if ((P.hover || P.down) && S.phase === 'play' && !gesture) {
       drawTool();
-      if (S.time < (S.glovesUntil || 0)) {
-        ctx.strokeStyle = 'rgba(122,79,214,0.6)'; ctx.lineWidth = 3;
-        ctx.beginPath(); ctx.arc(P.x, P.y, 20 * U, 0, TAU); ctx.stroke();
-      }
+      if (S.time < (S.glovesUntil || 0)) { ctx.strokeStyle = 'rgba(122,79,214,0.6)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(P.x, P.y, 20 * U, 0, TAU); ctx.stroke(); }
     }
+    drawStripView();
+    if (S.needBefore && S.time > 0.15 && S.fullY == null) { S.needBefore = false; S.before = snapshot(320); }
+  }
+
+  // --- Vista previa de cada caso (para el menú) ---
+  const previewCache = {};
+  function previewCase(id, cv) {
+    if (previewCache[id]) { const img = new Image(); img.onload = () => cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); img.src = previewCache[id]; return; }
+    const prev = S, prevCam = { ...CAM };
+    try {
+      S = { caseId: id, kind: SCENES[id].kind, seed: 42 + id.length, T: 220, ts: 0.22, client: id === 'nose' ? CLIENTS[0] : null, imps: [], worms: [], preview: true };
+      CAM.light = 0;
+      buildSurface();
+      if (S.kind === 'clean') genDirtPreview();
+      relightRect(0, 0, S.T - 1, S.T - 1);
+      const g = cv.getContext('2d'), v = VIEW[id] || VIEW.def;
+      const k = Math.max(cv.width / v[2], cv.height / v[3]);
+      g.fillStyle = '#ccc'; g.fillRect(0, 0, cv.width, cv.height);
+      g.imageSmoothingEnabled = true;
+      g.drawImage(S.lit, (v[0] * S.ts), (v[1] * S.ts), v[2] * S.ts, v[3] * S.ts, (cv.width - v[2] * k) / 2, (cv.height - v[3] * k) / 2, v[2] * k, v[3] * k);
+      if (id === 'nose' || id === 'back') {
+        const rng = mulberry32(7);
+        for (let n = 0; n < 26; n++) {
+          const vx = 200 + rng() * 600, vy = 150 + rng() * 750;
+          if (!insideV(vx, vy)) continue;
+          g.fillStyle = n % 4 ? '#2a1d15' : '#efe0b6';
+          g.beginPath(); g.arc((cv.width - v[2] * k) / 2 + (vx - v[0]) * k, (cv.height - v[3] * k) / 2 + (vy - v[1]) * k, 2.2, 0, TAU); g.fill();
+        }
+      }
+      try { previewCache[id] = cv.toDataURL('image/jpeg', 0.8); } catch (_) { /* opcional */ }
+    } catch (e) { /* vista previa opcional */ }
+    S = prev; Object.assign(CAM, prevCam);
+  }
+  function genDirtPreview() {
+    const N = GC * GC; S.dirt = { dust: new Float32Array(N), mud: new Float32Array(N), crust: new Float32Array(N), stain: new Float32Array(N), foam: new Float32Array(N), shine: new Float32Array(N) };
+    S.cmask = new Uint8Array(N);
+    const rng = mulberry32(3), cv = 1000 / GC;
+    for (let i = 0; i < N; i++) {
+      const vx = ((i % GC) + 0.5) * cv, vy = (Math.floor(i / GC) + 0.5) * cv;
+      if (!insideV(vx, vy)) continue;
+      S.cmask[i] = 1;
+      const n = Math.sin(vx * 0.02 + rng()) * Math.cos(vy * 0.025);
+      S.dirt.mud[i] = n > 0.3 ? 0.8 : 0; S.dirt.crust[i] = n < -0.6 ? 0.9 : 0; S.dirt.dust[i] = 0.3;
+    }
+    const pal = DIRT[S.caseId];
+    S.palRgb = { dust: hexRgb(pal.dust), mud: hexRgb(pal.mud), stain: hexRgb(pal.stain), crust: [hexRgb(pal.crust[0]), hexRgb(pal.crust[1])] };
+    buildCleanTextures();
   }
 
   // ===========================================================================
@@ -2565,11 +2872,10 @@
     const bar = $('#boostBar');
     if (!bar) return;
     bar.innerHTML = '';
-    if (!S || S.phase === 'done') return;
+    if (!S || S.phase !== 'play') return;
     BOOSTS.forEach((b) => {
       const n = save.boosts[b.id] || 0;
       if (!n) return;
-      if (b.id === 'steam' && S.phase !== 'prep') return;
       if (b.id === 'magnet' && S.magnet) return;
       const btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'boost-btn';
@@ -2580,14 +2886,13 @@
     });
   }
   function useBoost(id) {
-    if (!S || S.phase === 'done' || !(save.boosts[id] > 0)) return;
+    if (!S || S.phase !== 'play' || !(save.boosts[id] > 0)) return;
     const b = byId(BOOSTS, id);
-    if (id === 'steam' && S.phase !== 'prep') return;
     save.boosts[id]--; persistSoon();
     if (id === 'lens') S.lensUntil = S.time + 12;
     if (id === 'gloves') S.glovesUntil = S.time + 15;
     if (id === 'magnet') S.magnet = true;
-    if (id === 'steam') { if (S.engine === 'skin') S.warm.fill(1); else { S.dirt.foam.fill(1); S.dirtDirty = true; } }
+    if (id === 'steam') { S.warm.fill(1); for (let i = 0; i < S.wet.length; i++) S.wet[i] = Math.max(S.wet[i], 0.6); S.fullY = 0; }
     AudioFX.unlock(); AudioFX.chime(); haptic(15);
     toast(`${b.name} activado`);
     renderBoostBar();
@@ -2704,13 +3009,14 @@
     if (ok) { AudioFX.chime(); showCat('hearts', 'Gracias por tu idea'); }
   });
 
-  const SCREENS = { feedback: '#screenFeedback', home: '#screenHome', modes: '#screenModes', game: '#screenGame', missions: '#screenMissions', album: '#screenAlbum', records: '#screenRecords', shop: '#screenShop', style: '#screenStyle', summary: '#screenSummary' };
+  const SCREENS = { feedback: '#screenFeedback', home: '#screenHome', modes: '#screenModes', game: '#screenGame', missions: '#screenMissions', album: '#screenAlbum', records: '#screenRecords', shop: '#screenShop', style: '#screenStyle', settings: '#screenSettings', summary: '#screenSummary' };
   function showScreen(name) {
     screen = name;
     document.querySelectorAll('.screen').forEach((s) => s.classList.remove('active'));
     $(SCREENS[name]).classList.add('active');
     el.home.classList.toggle('hidden', name === 'home');
-    if (name !== 'game') { AudioFX.silence(); P.down = false; P.id = null; P.hover = false; el.catMini.classList.remove('show'); }
+    document.body.classList.toggle('in-game', name === 'game');
+    if (name !== 'game') { AudioFX.silence(); P.down = false; P.id = null; P.hover = false; pointers.clear(); gesture = null; el.catMini.classList.remove('show'); }
     if (name === 'home') { ensureDaily(); refreshHUD(); renderDiffRow(); }
     if (name === 'modes') renderModes();
     if (name === 'missions') { ensureDaily(); renderMissions(); }
@@ -2718,6 +3024,7 @@
     if (name === 'records') renderRecords();
     if (name === 'shop') renderShop();
     if (name === 'style') renderStyle();
+    if (name === 'settings') renderSettings();
     if (name === 'feedback') { renderFeedback(); flushFeedback(); }
   }
 
@@ -2725,6 +3032,7 @@
   function renderModes() {
     const list = $('#modeList');
     list.innerHTML = '';
+    const pending = [];
     SCENE_ORDER.forEach((id) => {
       const m = SCENES[id], locked = !sceneUnlocked(id);
       const rec = save.records[id];
@@ -2735,30 +3043,117 @@
       const lockTxt = pendingBuy === 'scene-' + id ? `Toca otra vez para desbloquear por ${m.price}` : `Nivel ${m.unlock} o ${m.price} monedas`;
       b.innerHTML = `<canvas width="260" height="200"></canvas><span class="name">${m.name}${m.fantasy ? ' <em class="tag">raro</em>' : ''}</span><span class="desc">${locked ? lockTxt : m.desc}</span>${medal ? `<span class="medal-mini">Mejor: ${medal} · ${rec.best} pts</span>` : ''}`;
       list.appendChild(b);
-      drawThumb(b.querySelector('canvas'), id);
+      pending.push([id, b.querySelector('canvas')]);
       b.addEventListener('click', () => {
         AudioFX.unlock();
         if (locked) { confirmBuy('scene-' + id, m.price, () => save.unlockedScenes.push(id), renderModes); return; }
         AudioFX.click(); newSession(id);
       });
     });
+    const next = () => { const it = pending.shift(); if (!it || screen !== 'modes') return; previewCase(it[0], it[1]); setTimeout(next, 16); };
+    setTimeout(next, 30);
   }
 
-  function drawThumb(cv, id) {
-    const g = cv.getContext('2d');
-    const tone = sceneTone();
-    const theme = byId(THEMES, save.equipped.bg);
-    const prevS = S;
-    S = { sceneId: id, scene: buildScene(id), seed: 42 };
-    const kind = SCENES[id].bg;
-    g.fillStyle = kind === 'skin' ? tone.deep : kind === 'towel' ? theme.towel : '#d2ac80';
-    g.fillRect(0, 0, cv.width, cv.height);
-    const k = Math.min(cv.width, cv.height) / 1000;
-    g.save(); g.translate((cv.width - 1000 * k) / 2, (cv.height - 1000 * k) / 2); g.scale(k, k);
-    if (kind === 'skin') { g.fillStyle = tone.base; g.fill(S.scene.mask); }
-    try { drawScene(g); } catch (_) { /* miniatura opcional */ }
-    g.restore();
-    S = prevS;
+  // --- Álbum: fotos y gatos ---
+  let albumTab = 'photos';
+  function dataUrlToBlob(url) {
+    const [h, b] = url.split(',');
+    const mime = (h.match(/:(.*?);/) || [])[1] || 'image/jpeg';
+    const bin = atob(b); const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: mime });
+  }
+  async function sharePhoto(ph) {
+    try {
+      const file = new File([dataUrlToBlob(ph.after)], `aleja-asmr-${ph.id}.jpg`, { type: 'image/jpeg' });
+      if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: 'Aleja ASMR', text: `${ph.title}: ${ph.score} puntos` }); return; }
+    } catch (_) { /* se usa la descarga */ }
+    const a = document.createElement('a'); a.href = ph.after; a.download = `aleja-asmr-${ph.id}.jpg`; document.body.appendChild(a); a.click(); a.remove();
+  }
+  function renderAlbum() {
+    const list = $('#albumList');
+    list.innerHTML = '';
+    document.querySelectorAll('#albumTabs button').forEach((b) => b.classList.toggle('active', b.dataset.tab === albumTab));
+    if (albumTab === 'photos') {
+      $('#albumCount').textContent = save.photos.length ? `Tus últimas ${save.photos.length} sesiones (máximo 12). Se guardan solo en este dispositivo.` : 'Termina una sesión para guardar tu primera foto de antes y después.';
+      save.photos.forEach((ph, idx) => {
+        const card = document.createElement('div');
+        card.className = 'photo-card';
+        const md = MEDALS[medalRank(ph.medal)];
+        card.innerHTML = `<div class="ba">${ph.before ? `<figure><img alt="Antes" src="${ph.before}"><figcaption>Antes</figcaption></figure>` : ''}<figure><img alt="Después" src="${ph.after}"><figcaption>Después</figcaption></figure></div>
+          <div class="photo-meta"><div class="medal sm ${md.cls}">${md.letter}</div><div class="info"><span class="name">${ph.title}</span><span class="desc">${ph.at} · ${ph.score} puntos</span></div></div>
+          <div class="row"><button class="btn" type="button" data-a="share">Compartir</button><button class="btn" type="button" data-a="del">Borrar</button></div>`;
+        card.querySelector('[data-a=share]').addEventListener('click', () => { AudioFX.click(); sharePhoto(ph); });
+        const del = card.querySelector('[data-a=del]');
+        del.addEventListener('click', () => {
+          if (del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'Toca otra vez'; return; }
+          save.photos.splice(idx, 1); persist(); renderAlbum();
+        });
+        list.appendChild(card);
+      });
+      return;
+    }
+    const got = REACTIONS.filter((r) => save.album[r.id]).length;
+    $('#albumCount').textContent = `${got} de ${REACTIONS.length} reacciones de gatos desbloqueadas`;
+    const grid = document.createElement('div'); grid.className = 'grid album';
+    REACTIONS.forEach((r) => {
+      const unlocked = !!save.album[r.id];
+      const card = document.createElement('div');
+      card.className = 'album-card' + (unlocked ? '' : ' locked');
+      const frame = document.createElement('div');
+      frame.className = 'cat-frame';
+      if (unlocked) frame.appendChild(catNode(r.id)); else frame.textContent = '?';
+      card.appendChild(frame);
+      card.insertAdjacentHTML('beforeend', `<span class="name">${unlocked ? r.title : 'Bloqueada'}</span><span class="desc">${unlocked ? 'Desde ' + save.album[r.id] : r.hint}</span>`);
+      if (unlocked) card.addEventListener('click', () => { AudioFX.unlock(); showCat(r.id, r.text); });
+      grid.appendChild(card);
+    });
+    list.appendChild(grid);
+  }
+  document.querySelectorAll('#albumTabs button').forEach((b) => b.addEventListener('click', () => { albumTab = b.dataset.tab; AudioFX.click(); renderAlbum(); }));
+
+  // --- Ajustes (deslizadores de realismo y opciones) ---
+  function renderSettings() {
+    const root = $('#settingsList');
+    root.innerHTML = '';
+    SETTINGS_DEF.forEach((grp) => {
+      const g = document.createElement('div'); g.className = 'card set-group';
+      g.innerHTML = `<h3>${grp.group}</h3>`;
+      grp.items.forEach(([k, label]) => {
+        const row = document.createElement('label'); row.className = 'set-row';
+        row.innerHTML = `<span>${label}</span><input type="range" min="0" max="100" step="1" value="${save.settings[k]}"><b>${save.settings[k]}</b>`;
+        const inp = row.querySelector('input'), val = row.querySelector('b');
+        inp.addEventListener('input', () => { save.settings[k] = Number(inp.value); val.textContent = inp.value; persistSoon(); });
+        g.appendChild(row);
+      });
+      root.appendChild(g);
+    });
+    const opts = document.createElement('div'); opts.className = 'card set-group';
+    opts.innerHTML = '<h3>Opciones</h3>';
+    const seg = (title, key, choices) => {
+      const row = document.createElement('div'); row.className = 'set-seg';
+      row.innerHTML = `<span>${title}</span><div class="seg"></div>`;
+      const box = row.querySelector('.seg');
+      choices.forEach(([v, l]) => {
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'seg-btn' + (save.settings[key] === v ? ' active' : '');
+        b.innerHTML = `<span>${l}</span>`;
+        b.addEventListener('click', () => { save.settings[key] = v; persist(); AudioFX.click(); renderSettings(); });
+        box.appendChild(b);
+      });
+      opts.appendChild(row);
+    };
+    seg('Calidad de imagen', 'quality', [['alta', 'Alta'], ['normal', 'Normal'], ['ligera', 'Ligera']]);
+    seg('Posición del utensilio', 'toolPos', [['above', 'Encima del dedo'], ['under', 'Bajo el dedo']]);
+    seg('Vibración', 'vibration', [[true, 'Sí'], [false, 'No']]);
+    root.appendChild(opts);
+    const reset = document.createElement('button'); reset.type = 'button'; reset.className = 'btn';
+    reset.textContent = 'Restablecer ajustes';
+    reset.addEventListener('click', () => { save.settings = { ...DEFAULT_SETTINGS }; persist(); AudioFX.click(); renderSettings(); });
+    root.appendChild(reset);
+    const note = document.createElement('p'); note.className = 'reset-note';
+    note.textContent = 'Los cambios se aplican en la siguiente partida. Si el juego va lento, usa la calidad Ligera.';
+    root.appendChild(note);
   }
 
   // --- Misiones ---
@@ -2793,26 +3188,6 @@
     const mins = Math.max(0, Math.round((mid - now) / 60000));
     note.textContent = `Nuevas misiones en ${Math.floor(mins / 60)} h ${mins % 60} min`;
     list.appendChild(note);
-  }
-
-  // --- Álbum ---
-  function renderAlbum() {
-    const list = $('#albumList');
-    list.innerHTML = '';
-    const got = REACTIONS.filter((r) => save.album[r.id]).length;
-    $('#albumCount').textContent = `${got} de ${REACTIONS.length} reacciones desbloqueadas`;
-    REACTIONS.forEach((r) => {
-      const unlocked = !!save.album[r.id];
-      const card = document.createElement('div');
-      card.className = 'album-card' + (unlocked ? '' : ' locked');
-      const frame = document.createElement('div');
-      frame.className = 'cat-frame';
-      if (unlocked) frame.appendChild(catNode(r.id)); else frame.textContent = '?';
-      card.appendChild(frame);
-      card.insertAdjacentHTML('beforeend', `<span class="name">${unlocked ? r.title : 'Bloqueada'}</span><span class="desc">${unlocked ? 'Desde ' + save.album[r.id] : r.hint}</span>`);
-      if (unlocked) card.addEventListener('click', () => { AudioFX.unlock(); showCat(r.id, r.text); });
-      list.appendChild(card);
-    });
   }
 
   // --- Récords ---
@@ -2984,17 +3359,18 @@
   $('#btnRecords').addEventListener('click', go(() => showScreen('records')));
   $('#btnShop').addEventListener('click', go(() => showScreen('shop')));
   $('#btnStyle').addEventListener('click', go(() => showScreen('style')));
+  $('#btnSettings').addEventListener('click', go(() => showScreen('settings')));
   $('#btnFeedback').addEventListener('click', go(() => showScreen('feedback')));
-  $('#btnAgain').addEventListener('click', go(() => newSession(S && Math.random() < 0.5 ? S.sceneId : undefined)));
+  $('#btnAgain').addEventListener('click', go(() => newSession(S && Math.random() < 0.5 ? S.caseId : undefined)));
   $('#btnSumHome').addEventListener('click', go(() => { S = null; showScreen('home'); }));
+  $('#btnSumShare').addEventListener('click', go(() => { if (S && S.lastPhoto) sharePhoto(S.lastPhoto); }));
   el.home.addEventListener('click', go(() => { S = null; showScreen('home'); }));
-
-  el.next.addEventListener('click', () => {
-    if (!S || S.ending || S.phase === 'done') return;
-    AudioFX.unlock(); AudioFX.click();
-    if (S.phaseIdx < 2) setPhase(S.phaseIdx + 1);
-    else { S.ending = true; finishSession(); }
-  });
+  el.finish.addEventListener('click', () => { AudioFX.unlock(); AudioFX.click(); requestFinish(); });
+  $('#btnLight').addEventListener('click', () => { if (!S || !S.lit) return; AudioFX.click(); setLight((CAM.light + 1) % LIGHTS.length); toast(`Luz: ${LIGHTS[CAM.light].name}`); });
+  $('#btnCenter').addEventListener('click', () => { AudioFX.click(); resetCam(); });
+  $('#acLotion').addEventListener('click', () => { AudioFX.unlock(); applyLotion(); });
+  $('#acMask').addEventListener('click', () => { AudioFX.unlock(); applyMask(); });
+  $('#acDone').addEventListener('click', () => { AudioFX.click(); finishSession(); });
 
   el.mute.addEventListener('click', () => {
     AudioFX.unlock();
@@ -3014,11 +3390,15 @@
     if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
     if (!el.catOverlay.classList.contains('hidden') && (e.key === 'Enter' || e.key === 'Escape' || e.key === ' ')) { e.preventDefault(); closeCat(); return; }
     if (e.key === 'm' || e.key === 'M') { el.mute.click(); return; }
-    if (S && S.scene && screen === 'game' && S.phase !== 'done') {
-      const tools = phaseTools();
+    if (S && S.lit && screen === 'game' && S.phase === 'play') {
+      const tools = caseTools();
       const n = Number(e.key);
       if (n >= 1 && n <= tools.length) selectTool(tools[n - 1]);
-      if (e.key === 'Enter' && !el.next.disabled) el.next.click();
+      if (e.key === 'Enter') requestFinish();
+      if (e.key === 'l' || e.key === 'L') $('#btnLight').click();
+      if (e.key === '0') resetCam();
+      if (e.key === '+' || e.key === '=') zoomAt(W / 2, H / 2, 1.25);
+      if (e.key === '-') zoomAt(W / 2, H / 2, 0.8);
     }
   });
 
@@ -3029,8 +3409,8 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       AudioFX.silence();
-      P.down = false; P.id = null;
-      if (S) { S.target = S.grab = S.pinch = null; }
+      P.down = false; P.id = null; pointers.clear(); gesture = null;
+      if (S) { S.target = S.grab = S.wgrab = null; }
       persist();
     } else {
       if (AudioFX.ctx && AudioFX.ctx.state !== 'running') AudioFX.ctx.resume();
@@ -3051,7 +3431,7 @@
   function frame(now) {
     const dt = Math.min(0.05, (now - lastT) / 1000);
     lastT = now;
-    if (screen === 'game' && S && S.scene && S.engine) {
+    if (screen === 'game' && S && S.lit) {
       if (S.phase !== 'done') update(dt);
       render();
     }
@@ -3069,5 +3449,5 @@
   requestAnimationFrame(frame);
 
   // Acceso de depuración desde la consola
-  window.__aleja = { get state() { return S; }, get save() { return save; }, newSession, showCat, toScreen: (vx, vy) => [toSX(vx), toSY(vy)], audioState: () => (AudioFX.ctx ? AudioFX.ctx.state : "none") };
+  window.__aleja = { get state() { return S; }, get save() { return save; }, newSession, showCat, toScreen: (vx, vy) => [toSX(vx), toSY(vy)], audioState: () => (AudioFX.ctx ? AudioFX.ctx.state : 'none'), requestFinish, finishSession };
 })();

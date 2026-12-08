@@ -40,7 +40,7 @@
       <section id="screenHome" class="screen active">
         <div class="card home-card">
           <h1 class="hero-logo"><span class="sr-only">Aleja ASMR</span></h1>
-          <p class="tagline">Clínica ASMR de limpieza extrema y casos raros</p>
+          <p class="tagline">Limpieza de poros realista, casos raros y mucho ASMR</p>
           <div class="level-box">
             <div class="level-row"><b id="homeLevel">Nivel 1</b><span id="homeXp">0 / 60 XP</span></div>
             <div class="progress"><div id="homeXpBar"></div></div>
@@ -53,10 +53,11 @@
           <button id="btnModes" class="btn big">Elegir caso</button>
           <div class="menu-grid">
             <button id="btnMissions" class="btn menu-btn">Misiones<span id="missionBadge" class="badge hidden">0</span></button>
-            <button id="btnAlbum" class="btn menu-btn">Álbum de gatos</button>
+            <button id="btnAlbum" class="btn menu-btn">Álbum</button>
             <button id="btnRecords" class="btn menu-btn">Récords</button>
             <button id="btnShop" class="btn menu-btn">Tienda</button>
             <button id="btnStyle" class="btn menu-btn">Estilo</button>
+            <button id="btnSettings" class="btn menu-btn">Ajustes</button>
             <button id="btnFeedback" class="btn menu-btn">Ideas y comentarios</button>
           </div>
           <p class="fineprint">Tu progreso se guarda automáticamente en este dispositivo.</p>
@@ -71,25 +72,37 @@
 
       <!-- JUEGO -->
       <section id="screenGame" class="screen game-screen">
-        <div class="phasebar">
-          <div class="phase-steps">
-            <span data-step="0">1</span><span data-step="1">2</span><span data-step="2">3</span>
-          </div>
-          <p id="phaseHint" class="phase-hint"></p>
-          <div class="progress"><div id="phaseProgress"></div></div>
-        </div>
         <div id="stage" class="stage">
           <canvas id="canvas"></canvas>
-          <div id="caseChip" class="chip-label case-chip"></div>
+          <div class="hud-top">
+            <div class="hud-left">
+              <div id="caseChip" class="chip-label"></div>
+              <div id="progressChip" class="chip-label prog">Limpio 0 %</div>
+            </div>
+            <div class="hud-right">
+              <button id="btnLight" class="hud-btn" type="button">Luz</button>
+              <button id="btnCenter" class="hud-btn" type="button">Centrar</button>
+              <button id="btnFinish" class="hud-btn primary" type="button">Terminar</button>
+            </div>
+          </div>
+          <p id="phaseHint" class="hint"></p>
           <div id="patternBanner" class="chip-label pattern-banner hidden"></div>
           <div id="combo" class="combo"></div>
           <div id="boostBar" class="boost-bar"></div>
           <div id="catMini" class="cat-mini" aria-hidden="true"><div class="cat-mini-media"></div><span class="cat-mini-text"></span></div>
           <div id="toast" class="toast" role="status" aria-live="polite"></div>
+          <div id="aftercare" class="aftercare hidden">
+            <div class="card ac-card">
+              <h3>Cuidado final</h3>
+              <p>Opcional: mima la piel antes de ver el resultado.</p>
+              <div class="row"><button id="acLotion" class="btn" type="button">Loción</button><button id="acMask" class="btn" type="button">Mascarilla</button></div>
+              <button id="acDone" class="btn primary big" type="button">Ver resultado</button>
+            </div>
+          </div>
         </div>
         <div class="toolbar">
+          <div id="toolOpt" class="tool-opt hidden"></div>
           <div id="tools" class="tools"></div>
-          <button id="btnNext" class="btn primary">Continuar</button>
         </div>
       </section>
 
@@ -101,8 +114,10 @@
 
       <!-- ÁLBUM -->
       <section id="screenAlbum" class="screen panel">
-        <div class="panel-head"><h2>Álbum de gatos</h2><p id="albumCount" class="panel-sub"></p></div>
-        <div id="albumList" class="grid album"></div>
+        <div class="panel-head"><h2>Álbum</h2>
+          <div class="tabs" id="albumTabs"><button data-tab="photos" class="active">Fotos</button><button data-tab="cats">Gatos</button></div>
+          <p id="albumCount" class="panel-sub"></p></div>
+        <div id="albumList" class="album-list"></div>
       </section>
 
       <!-- RÉCORDS -->
@@ -139,6 +154,12 @@
         <div id="shopList" class="grid"></div>
       </section>
 
+      <!-- AJUSTES -->
+      <section id="screenSettings" class="screen panel">
+        <div class="panel-head"><h2>Ajustes</h2><p class="panel-sub">Ajusta qué tan real se ve la piel y cómo se comportan los tapones.</p></div>
+        <div id="settingsList" class="settings-list"></div>
+      </section>
+
       <!-- ESTILO -->
       <section id="screenStyle" class="screen panel">
         <div class="panel-head"><h2>Estilo</h2></div>
@@ -152,9 +173,11 @@
           <div id="sumMedal" class="medal"></div>
           <h2 id="sumTitle">Sesión completada</h2>
           <p id="sumScore" class="sum-score"></p>
+          <div class="ba"><figure><img id="sumBefore" alt="Antes"><figcaption>Antes</figcaption></figure><figure><img id="sumAfter" alt="Después"><figcaption>Después</figcaption></figure></div>
           <ul id="sumList" class="sum-list"></ul>
           <p id="sumExtra" class="levelup"></p>
           <button id="btnAgain" class="btn primary big">Otra partida</button>
+          <button id="btnSumShare" class="btn">Guardar o compartir foto</button>
           <button id="btnSumHome" class="btn">Volver al inicio</button>
         </div>
       </section>
