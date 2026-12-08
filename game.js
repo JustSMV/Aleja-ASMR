@@ -491,7 +491,7 @@
   const hitCtx = document.createElement('canvas').getContext('2d');
   const el = {
     coin: $('#coinLabel'), coins: document.querySelector('.coins'), level: $('#levelLabel'),
-    home: $('#btnHome'), mute: $('#btnMute'), volume: $('#volume'),
+    home: $('#btnHome'), mute: $('#btnMute'), volume: $('#volume'), hudMute: $('#hudMute'), hudCoins: $('#hudCoins'), progBar: $('#progressBar'), mPanel: $('#hudMissionPanel'),
     tools: $('#tools'), toolOpt: $('#toolOpt'), hint: $('#phaseHint'), progress: $('#progressChip'), finish: $('#btnFinish'),
     toast: $('#toast'), combo: $('#combo'), caseChip: $('#caseChip'), pattern: $('#patternBanner'),
     catMini: $('#catMini'), catOverlay: $('#catOverlay'), aftercare: $('#aftercare'),
@@ -518,9 +518,14 @@
   };
   function fitView() {
     const v = VIEW[(S && S.caseId) || 'def'] || VIEW.def;
-    FITK = Math.min(W / v[2], H / v[3]);
+    const contain = Math.min(W / v[2], H / v[3]), cover = Math.max(W / 1000, H / 1000);
+    // Acerca un poco si así la textura llena la pantalla, sin recortar más del 20 % del encuadre
+    FITK = Math.min(contain * 1.22, Math.max(contain, cover));
     FITX = (W - v[2] * FITK) / 2 - v[0] * FITK;
     FITY = (H - v[3] * FITK) / 2 - v[1] * FITK;
+    const tw = 1000 * FITK;
+    FITX = tw >= W ? clamp(FITX, W - tw, 0) : (W - tw) / 2;
+    FITY = tw >= H ? clamp(FITY, H - tw, 0) : (H - tw) / 2;
     applyCam();
   }
   function applyCam() {
@@ -685,41 +690,65 @@
 
   function geoNose(B) {
     const c = S.client || CLIENTS[0], w = c.width, tp = c.tip, tone = sceneTone();
-    addVolume(B, 500, 520, 820, 820, 0.14, 0, 1);
-    addVolume(B, 120, 640, 420, 520, 0.36); addVolume(B, 880, 640, 420, 520, 0.36);
-    addVolume(B, 500 - 230 * w, 830, 210, 170, 0.12); addVolume(B, 500 + 230 * w, 830, 210, 170, 0.12);
-    addVolume(B, 500, 330, 150 * w, 360, 0.2, 0, 0.9);
-    addVolume(B, 500, 570, 175 * w, 250, 0.22, 0, 1.1);
-    addVolume(B, 500, 765, 285 * w, 190, 0.22, 0, 1.3);
-    addVolume(B, 500, 742, 165 * w * tp, 140 * tp, 0.3, 0, 1.6);
-    addVolume(B, 500 - 190 * w, 808, 122, 100, 0.2, -0.25, 1.8); addVolume(B, 500 + 190 * w, 808, 122, 100, 0.2, 0.25, 1.8);
-    addVolume(B, 500 - 88 * w, 866, 58, 26, -0.45, 0.35, 1.0); addVolume(B, 500 + 88 * w, 866, 58, 26, -0.45, -0.35, 1.0);
-    addVolume(B, 500, 990, 300, 70, 0.1);
+    const ax = 500 + 168 * w, axL = 500 - 168 * w;
+    // Rostro: plano suave, mejillas y cuencas de los ojos arriba
+    addVolume(B, 500, 560, 900, 900, 0.16, 0, 1.2);
+    addVolume(B, 130, 690, 380, 470, 0.3, 0, 1.8); addVolume(B, 870, 690, 380, 470, 0.3, 0, 1.8);
+    addVolume(B, 300, 120, 220, 150, -0.16, 0.2, 1.6); addVolume(B, 700, 120, 220, 150, -0.16, -0.2, 1.6);
+    // Dorso nasal: cresta continua que se ensancha hacia la punta
+    addPillow(B, (g) => {
+      g.beginPath(); g.moveTo(500 - 62 * w, 40); g.bezierCurveTo(500 - 70 * w, 300, 500 - 92 * w, 520, 500 - 118 * w, 700);
+      g.lineTo(500 + 118 * w, 700); g.bezierCurveTo(500 + 92 * w, 520, 500 + 70 * w, 300, 500 + 62 * w, 40); g.closePath(); g.fill();
+    }, 0.5, 46, false);
+    addVolume(B, 500, 660, 150 * w, 200, 0.08, 0, 2);
+    // Punta (lóbulo) con dos domos sutiles
+    addVolume(B, 500, 738, 150 * w * tp, 125 * tp, 0.24, 0, 1.6);
+    addVolume(B, 500 - 34 * w, 748, 62 * tp, 58 * tp, 0.05, 0, 2); addVolume(B, 500 + 34 * w, 748, 62 * tp, 58 * tp, 0.05, 0, 2);
+    // Aletas y surco alar que las separa de la mejilla
+    addVolume(B, axL, 806, 110, 92, 0.17, -0.2, 1.5); addVolume(B, ax, 806, 110, 92, 0.17, 0.2, 1.5);
+    addPillow(B, (g) => {
+      g.lineWidth = 16; g.lineCap = 'round';
+      for (const s of [-1, 1]) { const x = 500 + s * 168 * w; g.beginPath(); g.ellipse(x, 812, 104, 92, s * 0.2, s < 0 ? Math.PI * 0.55 : -Math.PI * 0.55, s < 0 ? Math.PI * 1.55 : Math.PI * 0.45, s > 0); g.stroke(); }
+    }, -0.07, 9, false);
+    // Columela y fosas nasales
+    addVolume(B, 500, 852, 30 * w, 44, 0.06, 0, 1.4);
+    addVolume(B, 500 - 74 * w, 864, 52 * w, 24, -0.42, 0.32, 1.2); addVolume(B, 500 + 74 * w, 864, 52 * w, 24, -0.42, -0.32, 1.2);
+    // Surcos nasogenianos y labio superior con filtrum
+    addPillow(B, (g) => {
+      g.lineWidth = 22; g.lineCap = 'round';
+      for (const s of [-1, 1]) { g.beginPath(); g.moveTo(500 + s * 262 * w, 800); g.bezierCurveTo(500 + s * 300 * w, 880, 500 + s * 320 * w, 940, 500 + s * 335 * w, 1010); g.stroke(); }
+    }, -0.06, 18, false);
+    addVolume(B, 500, 1000, 330, 90, 0.1, 0, 1.4);
+    addVolume(B, 500, 960, 44, 60, -0.04, 0, 1.5);
     paintBase(B, tone.base, MAT.skin);
     const g = B.alb.g;
-    const grd = g.createRadialGradient(500, 600, 100, 500, 600, 700); grd.addColorStop(0, tone.base); grd.addColorStop(1, tone.deep);
+    const grd = g.createRadialGradient(500, 560, 120, 500, 600, 760); grd.addColorStop(0, tone.base); grd.addColorStop(1, tone.deep);
     g.fillStyle = grd; g.fillRect(0, 0, 1000, 1000);
-    mottle(B, 0.55, S.seed + 1);
-    const rd = 0.08 + 0.14 * c.red * (0.4 + set01('redness'));
-    radial(g, 500 - 190 * w, 808, 160, `rgba(205,85,75,${rd})`); radial(g, 500 + 190 * w, 808, 160, `rgba(205,85,75,${rd})`);
-    radial(g, 500, 740, 200, `rgba(205,95,85,${rd * 0.7})`);
+    mottle(B, 0.32, S.seed + 1);
+    const rd = 0.06 + 0.12 * c.red * (0.4 + set01('redness'));
+    radial(g, axL, 812, 150, `rgba(200,90,80,${rd})`); radial(g, ax, 812, 150, `rgba(200,90,80,${rd})`);
+    radial(g, 500, 742, 170, `rgba(205,100,90,${rd * 0.8})`);
+    radial(g, 140, 700, 260, `rgba(205,110,100,${rd * 0.5})`); radial(g, 860, 700, 260, `rgba(205,110,100,${rd * 0.5})`);
+    // Sombra de contacto suave en el surco alar y nasogeniano (albedo, muy leve)
+    g.save(); g.filter = 'blur(10px)'; g.strokeStyle = hexA(tone.line || '#6b4030', 0.18); g.lineWidth = 14; g.lineCap = 'round';
+    for (const s of [-1, 1]) { g.beginPath(); g.moveTo(500 + s * 262 * w, 800); g.bezierCurveTo(500 + s * 300 * w, 880, 500 + s * 320 * w, 940, 500 + s * 335 * w, 1010); g.stroke(); }
+    g.restore();
     for (const s of [-1, 1]) {
-      const nx = 500 + s * 88 * w;
-      const ng = g.createRadialGradient(nx, 866, 4, nx, 866, 66); ng.addColorStop(0, '#24130e'); ng.addColorStop(0.6, 'rgba(60,30,22,0.75)'); ng.addColorStop(1, 'rgba(60,30,22,0)');
-      g.fillStyle = ng; g.beginPath(); g.ellipse(nx, 866, 66, 32, -s * 0.35, 0, TAU); g.fill();
-      B.mat.g.fillStyle = matCol(MAT.dark); B.mat.g.beginPath(); B.mat.g.ellipse(nx, 868, 40, 18, -s * 0.35, 0, TAU); B.mat.g.fill();
+      const nx = 500 + s * 74 * w;
+      const ng = g.createRadialGradient(nx, 866, 3, nx, 866, 56 * w); ng.addColorStop(0, '#1d0f0b'); ng.addColorStop(0.55, 'rgba(70,35,26,0.8)'); ng.addColorStop(1, 'rgba(70,35,26,0)');
+      g.fillStyle = ng; g.beginPath(); g.ellipse(nx, 866, 58 * w, 28, -s * 0.32, 0, TAU); g.fill();
+      B.mat.g.fillStyle = matCol(MAT.dark); B.mat.g.beginPath(); B.mat.g.ellipse(nx, 867, 34 * w, 15, -s * 0.32, 0, TAU); B.mat.g.fill();
     }
     const ig = B.ins.g; ig.fillStyle = '#fff';
-    ig.beginPath(); ig.ellipse(500, 340, 105 * w, 320, 0, 0, TAU); ig.fill();
-    ig.beginPath(); ig.ellipse(500, 565, 145 * w, 235, 0, 0, TAU); ig.fill();
-    ig.beginPath(); ig.ellipse(500, 750, 240 * w * tp, 150 * tp, 0, 0, TAU); ig.fill();
-    ig.beginPath(); ig.ellipse(500 - 190 * w, 805, 105, 85, 0, 0, TAU); ig.fill();
-    ig.beginPath(); ig.ellipse(500 + 190 * w, 805, 105, 85, 0, 0, TAU); ig.fill();
+    ig.beginPath(); ig.ellipse(500, 360, 100 * w, 300, 0, 0, TAU); ig.fill();
+    ig.beginPath(); ig.ellipse(500, 590, 150 * w, 220, 0, 0, TAU); ig.fill();
+    ig.beginPath(); ig.ellipse(500, 748, 200 * w * tp, 130 * tp, 0, 0, TAU); ig.fill();
+    ig.beginPath(); ig.ellipse(axL, 808, 92, 76, 0, 0, TAU); ig.fill();
+    ig.beginPath(); ig.ellipse(ax, 808, 92, 76, 0, 0, TAU); ig.fill();
     ig.fillStyle = '#000';
-    for (const s of [-1, 1]) { ig.beginPath(); ig.ellipse(500 + s * 88 * w, 866, 86, 48, -s * 0.35, 0, TAU); ig.fill(); }
+    for (const s of [-1, 1]) { ig.beginPath(); ig.ellipse(500 + s * 74 * w, 866, 78 * w, 44, -s * 0.32, 0, TAU); ig.fill(); }
     S.oilZone = 1;
   }
-
   function geoBack(B) {
     const tone = sceneTone(), rng = mulberry32(S.seed + 3);
     addVolume(B, 500, 500, 800, 800, 0.15, 0, 1);
@@ -846,15 +875,116 @@
     const tn = new Path2D(); tn.ellipse(168, 522, 34, 48, -0.6, 0, TAU); nails.push(tn);
     limb(B, shapes, nails, boxes, (g) => { [[350, 420], [462, 380], [575, 410], [679, 470]].forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 22, 1.1 * Math.PI, 1.9 * Math.PI); g.stroke(); }); }, sceneTone());
   }
+  // Pie visto desde arriba: dedos ahusados, uñas con cutícula, tendones y empeine
+  const FOOT_TOES = [
+    // x base, y base, ancho, largo, ángulo
+    [366, 392, 138, 175, -0.1],
+    [482, 362, 88, 150, -0.02],
+    [566, 376, 82, 136, 0.07],
+    [640, 410, 76, 120, 0.16],
+    [700, 458, 68, 100, 0.27],
+  ];
+  function toePath(t, inset = 0) {
+    const [bx, by, w, len, a] = t, p = new Path2D();
+    const hw = w / 2 - inset, top = -len + inset;
+    p.moveTo(-hw * 0.96, 30);
+    p.bezierCurveTo(-hw * 1.04, -len * 0.45, -hw * 1.02, top + hw * 0.9, -hw * 0.55, top + hw * 0.2);
+    p.bezierCurveTo(-hw * 0.25, top - 2, hw * 0.25, top - 2, hw * 0.55, top + hw * 0.2);
+    p.bezierCurveTo(hw * 1.02, top + hw * 0.9, hw * 1.04, -len * 0.45, hw * 0.96, 30);
+    p.closePath();
+    const out = new Path2D(); out.addPath(p, new DOMMatrix().translate(bx, by).rotate(a * 180 / Math.PI)); return out;
+  }
+  function toeNail(t) {
+    const [bx, by, w, len, a] = t, p = new Path2D();
+    const nw = w * 0.34, top = -len + w * 0.16, nl = len * (t === FOOT_TOES[0] ? 0.36 : 0.3);
+    p.moveTo(-nw, top + nl);
+    p.bezierCurveTo(-nw * 1.08, top + nl * 0.4, -nw * 0.85, top, 0, top - 2);
+    p.bezierCurveTo(nw * 0.85, top, nw * 1.08, top + nl * 0.4, nw, top + nl);
+    p.bezierCurveTo(nw * 0.5, top + nl * 1.14, -nw * 0.5, top + nl * 1.14, -nw, top + nl);
+    p.closePath();
+    const m = new DOMMatrix().translate(bx, by).rotate(a * 180 / Math.PI);
+    const out = new Path2D(); out.addPath(p, m);
+    return { path: out, m, nw, top, nl };
+  }
+  function footBody() {
+    const p = new Path2D();
+    p.moveTo(292, 380);
+    p.bezierCurveTo(272, 500, 290, 610, 330, 700);
+    p.bezierCurveTo(356, 780, 352, 900, 368, 1010);
+    p.lineTo(660, 1010);
+    p.bezierCurveTo(664, 900, 676, 790, 696, 690);
+    p.bezierCurveTo(722, 590, 752, 500, 742, 420);
+    p.bezierCurveTo(690, 360, 420, 330, 292, 380);
+    p.closePath();
+    return p;
+  }
   function geoFoot(B) {
     towelBg(B);
-    const shapes = [], nails = [], boxes = [];
-    const body = new Path2D(); body.ellipse(535, 640, 215, 330, 0.05, 0, TAU); shapes.push(body);
-    [[372, 250, 80, 95, -0.2], [500, 205, 52, 62, 0], [590, 215, 46, 55, 0.05], [668, 252, 40, 48, 0.12], [735, 310, 36, 43, 0.2]]
-      .forEach(([x, y, rx, ry, a]) => { const t = new Path2D(); t.ellipse(x, y, rx, ry, a, 0, TAU); shapes.push(t); });
-    [[372, 208, 46, 44, -0.2], [500, 178, 28, 28, 0], [590, 192, 24, 25, 0.05], [668, 232, 21, 22, 0.12], [735, 292, 18, 19, 0.2]]
-      .forEach(([x, y, rx, ry, a]) => { const t = new Path2D(); t.ellipse(x, y, rx, ry, a, 0, TAU); nails.push(t); boxes.push([x - rx, y - ry, rx * 2, ry * 2]); });
-    limb(B, shapes, nails, boxes, (g) => { g.beginPath(); g.arc(535, 900, 120, 1.15 * Math.PI, 1.85 * Math.PI); g.stroke(); }, sceneTone());
+    const tone = sceneTone(), body = footBody(), toes = FOOT_TOES.map((t) => toePath(t));
+    const nails = FOOT_TOES.map(toeNail);
+    // Volumen general, empeine, dedos y huesos del tobillo
+    addPillow(B, (g) => { g.fill(body); toes.forEach((p) => g.fill(p)); }, 0.5, 46);
+    addPillow(B, (g) => toes.forEach((p) => g.fill(p)), 0.16, 16, false);
+    addVolume(B, 500, 660, 210, 330, 0.24, 0.05, 1.6);
+    addVolume(B, 360, 930, 52, 70, 0.08, 0, 2); addVolume(B, 662, 950, 46, 64, 0.07, 0, 2);
+    addVolume(B, 330, 430, 70, 60, 0.07, 0, 2);
+    // Tendones extensores: crestas finas desde la base de los dedos hacia el tobillo
+    addPillow(B, (g) => {
+      g.lineCap = 'round';
+      FOOT_TOES.slice(0, 4).forEach(([bx, by], i) => { g.lineWidth = i === 0 ? 22 : 13; g.beginPath(); g.moveTo(bx, by + 10); g.quadraticCurveTo(bx + (500 - bx) * 0.3, by + 260, 470 + i * 22, 940); g.stroke(); });
+    }, 0.025, 12, false);
+    // Pliegues de las articulaciones
+    const creases = (g) => FOOT_TOES.forEach((t) => {
+      const [bx, by, w, len, a] = t;
+      g.save(); g.translate(bx, by); g.rotate(a);
+      for (const f of [0.42, 0.47]) { g.beginPath(); g.moveTo(-w * 0.32, -len * f); g.quadraticCurveTo(0, -len * f + 6, w * 0.32, -len * f); g.stroke(); }
+      g.restore();
+    });
+    addPillow(B, (g) => { g.lineWidth = 4; g.lineCap = 'round'; creases(g); }, -0.025, 2, false);
+    // Uñas: placa ligeramente abombada
+    addPillow(B, (g) => nails.forEach((n) => g.fill(n.path)), 0.05, 4, false);
+    addPillow(B, (g) => { g.lineWidth = 5; nails.forEach((n) => g.stroke(n.path)); }, -0.02, 2, false);
+    const g = B.alb.g;
+    const grd = g.createLinearGradient(260, 0, 760, 0); grd.addColorStop(0, tone.deep); grd.addColorStop(0.45, tone.base); grd.addColorStop(1, tone.deep);
+    const skinNoise = makeNoise(160, 160, S.seed + 12, false);
+    [body, ...toes].forEach((p) => {
+      g.save(); g.clip(p); g.fillStyle = grd; g.fillRect(0, 0, 1000, 1000);
+      g.globalCompositeOperation = 'soft-light'; g.globalAlpha = 0.3; g.drawImage(skinNoise, 0, 0, 1000, 1000); g.restore();
+    });
+    g.save();
+    const clip = new Path2D(); clip.addPath(body); toes.forEach((p) => clip.addPath(p));
+    g.clip(clip, 'nonzero');
+    // Puntas de los dedos y nudillos más rosados
+    FOOT_TOES.forEach(([bx, by, w, len, a]) => {
+      const tx = bx + Math.sin(a) * len * 0.8, ty = by - Math.cos(a) * len * 0.8;
+      radial(g, tx, ty, w * 0.75, 'rgba(210,110,100,0.16)');
+      const kx = bx + Math.sin(a) * len * 0.45, ky = by - Math.cos(a) * len * 0.45;
+      radial(g, kx, ky, w * 0.5, 'rgba(150,80,60,0.1)');
+    });
+    radial(g, 360, 930, 80, 'rgba(150,85,65,0.1)'); radial(g, 662, 950, 70, 'rgba(150,85,65,0.1)');
+    g.restore();
+    g.strokeStyle = hexA(tone.line || '#6b4030', 0.22); g.lineWidth = 3; creases(g);
+    // Uñas con lúnula, borde libre y cutícula
+    nails.forEach((n) => {
+      g.save(); g.setTransform(B.ts, 0, 0, B.ts, 0, 0); g.transform(n.m.a, n.m.b, n.m.c, n.m.d, n.m.e, n.m.f);
+      const { nw, top, nl } = n;
+      const ng = g.createLinearGradient(0, top, 0, top + nl);
+      ng.addColorStop(0, '#f6efe6'); ng.addColorStop(0.12, '#efd9cc'); ng.addColorStop(0.75, '#e8b8a8'); ng.addColorStop(1, '#f0d2c6');
+      g.restore();
+      g.save(); g.clip(n.path);
+      g.setTransform(B.ts, 0, 0, B.ts, 0, 0); g.transform(n.m.a, n.m.b, n.m.c, n.m.d, n.m.e, n.m.f);
+      g.fillStyle = ng; g.fillRect(-nw * 1.3, top - 10, nw * 2.6, nl * 1.4);
+      g.fillStyle = 'rgba(255,255,255,0.35)'; g.beginPath(); g.ellipse(0, top + nl * 1.02, nw * 0.6, nl * 0.2, 0, 0, TAU); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.18)'; g.fillRect(-nw * 0.15, top, nw * 0.3, nl);
+      g.restore();
+      g.save(); g.setTransform(B.ts, 0, 0, B.ts, 0, 0); g.transform(n.m.a, n.m.b, n.m.c, n.m.d, n.m.e, n.m.f);
+      g.strokeStyle = 'rgba(160,80,70,0.45)'; g.lineWidth = 3;
+      g.beginPath(); g.moveTo(-nw, top + nl); g.bezierCurveTo(-nw * 0.5, top + nl * 1.16, nw * 0.5, top + nl * 1.16, nw, top + nl); g.stroke();
+            g.restore();
+    });
+    B.mat.g.fillStyle = matCol(MAT.skin); B.mat.g.fill(body); toes.forEach((p) => B.mat.g.fill(p));
+    B.mat.g.fillStyle = matCol(MAT.nail); nails.forEach((n) => B.mat.g.fill(n.path));
+    B.ins.g.fillStyle = '#fff'; B.ins.g.fill(body); toes.forEach((p) => B.ins.g.fill(p));
   }
   function geoToe(B) {
     towelBg(B);
@@ -862,31 +992,100 @@
     const nails = [roundRectPath(new Path2D(), 362, 160, 276, 280, 120)];
     limb(B, shapes, nails, [[362, 160, 276, 280]], (g) => { for (const y of [600, 630, 662]) { g.beginPath(); g.moveTo(360, y); g.quadraticCurveTo(500, y - 22, 640, y); g.stroke(); } }, sceneTone());
   }
+  // Zapatilla de perfil (puntera a la derecha): paneles, puntera, contrafuerte, cuello, lengüeta, ojales, cordones, costuras y suela
   function sneakerUpper() {
     const up = new Path2D();
-    up.moveTo(150, 705); up.bezierCurveTo(130, 560, 165, 430, 255, 380); up.lineTo(335, 360);
-    up.bezierCurveTo(385, 425, 455, 430, 505, 398); up.bezierCurveTo(565, 420, 645, 470, 725, 520);
-    up.bezierCurveTo(825, 560, 905, 615, 905, 705); up.closePath();
+    up.moveTo(140, 712);
+    up.bezierCurveTo(118, 600, 132, 470, 196, 408);
+    up.bezierCurveTo(232, 376, 284, 372, 318, 392);
+    up.bezierCurveTo(352, 420, 404, 424, 432, 396);
+    up.lineTo(452, 352); up.bezierCurveTo(476, 340, 506, 346, 516, 364);
+    up.bezierCurveTo(580, 420, 668, 478, 752, 528);
+    up.bezierCurveTo(846, 566, 912, 620, 916, 712);
+    up.closePath();
     return up;
   }
   function geoSneaker(B) {
     woodBg(B);
-    const up = sneakerUpper(), sole = roundRectPath(new Path2D(), 110, 690, 810, 105, 48);
-    addPillow(B, (g) => g.fill(up), 0.55, 30);
-    addPillow(B, (g) => g.fill(sole), 0.32, 9);
-    addPillow(B, (g) => { g.lineWidth = 9; g.lineCap = 'round'; for (let i = 0; i < 5; i++) { const x = 470 + i * 52; g.beginPath(); g.moveTo(x, 420 + i * 18); g.lineTo(x + 40, 470 + i * 18); g.stroke(); } }, 0.06, 2, false);
-    const g = B.alb.g, theme = byId(THEMES, save.equipped.bg);
-    g.fillStyle = '#eceff3'; g.fill(up);
-    g.fillStyle = '#fafafa'; g.fill(sole);
-    g.save(); g.clip(sole); g.fillStyle = '#d9d0bd'; g.fillRect(100, 760, 840, 50); g.restore();
-    g.strokeStyle = theme.dark ? '#7f86d6' : '#e07a6b'; g.lineWidth = 22; g.lineCap = 'round';
-    g.beginPath(); g.moveTo(260, 600); g.bezierCurveTo(420, 640, 560, 600, 760, 560); g.stroke();
-    g.strokeStyle = '#3c4250'; g.lineWidth = 7;
-    for (let i = 0; i < 5; i++) { const x = 470 + i * 52; g.beginPath(); g.moveTo(x, 420 + i * 18); g.lineTo(x + 40, 470 + i * 18); g.stroke(); }
-    g.strokeStyle = 'rgba(60,66,80,0.5)'; g.lineWidth = 3; g.setLineDash([10, 8]); g.beginPath(); g.moveTo(160, 676); g.lineTo(895, 676); g.stroke(); g.setLineDash([]);
-    B.mat.g.fillStyle = matCol(MAT.fabric); B.mat.g.fill(up);
-    B.mat.g.fillStyle = matCol(MAT.rubber); B.mat.g.fill(sole);
-    B.ins.g.fillStyle = '#fff'; B.ins.g.fill(up); B.ins.g.fill(sole);
+    const theme = byId(THEMES, save.equipped.bg), accent = theme.dark ? '#6f78c9' : '#d9776a';
+    const up = sneakerUpper();
+    const mid = new Path2D();
+    mid.moveTo(112, 700); mid.lineTo(930, 700); mid.bezierCurveTo(950, 704, 952, 730, 936, 748);
+    mid.bezierCurveTo(900, 772, 820, 774, 720, 770); mid.lineTo(170, 776); mid.bezierCurveTo(122, 776, 104, 740, 112, 700); mid.closePath();
+    const out = new Path2D();
+    out.moveTo(150, 766); out.lineTo(900, 760); out.bezierCurveTo(930, 762, 936, 790, 912, 800);
+    out.lineTo(170, 812); out.bezierCurveTo(140, 812, 128, 780, 150, 766); out.closePath();
+    const toeCap = new Path2D();
+    toeCap.moveTo(752, 528); toeCap.bezierCurveTo(846, 566, 912, 620, 916, 712); toeCap.lineTo(760, 712);
+    toeCap.bezierCurveTo(770, 650, 760, 580, 752, 528); toeCap.closePath();
+    const heel = new Path2D();
+    heel.moveTo(140, 712); heel.bezierCurveTo(118, 600, 132, 470, 196, 408); heel.bezierCurveTo(250, 470, 300, 560, 318, 712); heel.closePath();
+    const eyestay = new Path2D();
+    eyestay.moveTo(432, 396); eyestay.bezierCurveTo(520, 452, 610, 500, 712, 540); eyestay.lineTo(690, 588);
+    eyestay.bezierCurveTo(590, 552, 500, 506, 404, 452); eyestay.closePath();
+    const stripe = new Path2D();
+    stripe.moveTo(300, 650); stripe.bezierCurveTo(420, 600, 560, 560, 700, 600); stripe.bezierCurveTo(600, 600, 470, 640, 330, 690); stripe.closePath();
+    const tongue = new Path2D();
+    tongue.moveTo(430, 400); tongue.bezierCurveTo(424, 360, 440, 330, 470, 326); tongue.bezierCurveTo(500, 324, 520, 340, 522, 372); tongue.lineTo(470, 420); tongue.closePath();
+    const eyelets = [];
+    for (let i = 0; i < 6; i++) { const t = i / 5; eyelets.push([448 + 250 * t, 418 + 128 * t - 18 * t * (1 - t)]); }
+    // Relieve
+    addPillow(B, (g) => g.fill(up), 0.55, 34);
+    addPillow(B, (g) => g.fill(tongue), 0.12, 10);
+    addPillow(B, (g) => { g.lineWidth = 30; g.lineCap = 'round'; g.beginPath(); g.moveTo(200, 404); g.bezierCurveTo(250, 372, 300, 380, 322, 396); g.bezierCurveTo(356, 424, 404, 424, 432, 398); g.stroke(); }, 0.1, 12);
+    addPillow(B, (g) => { g.fill(toeCap); g.fill(heel); g.fill(eyestay); g.fill(stripe); }, 0.035, 2.5, false);
+    addPillow(B, (g) => g.fill(mid), 0.3, 9);
+    addPillow(B, (g) => g.fill(out), 0.18, 4, false);
+    addPillow(B, (g) => { for (let x = 170; x < 900; x += 26) { g.fillRect(x, 798, 12, 16); } }, -0.06, 1.5, false);
+    addPillow(B, (g) => { g.lineWidth = 2.4; g.beginPath(); g.moveTo(150, 734); g.bezierCurveTo(400, 738, 700, 736, 925, 728); g.stroke(); }, -0.04, 1.5, false);
+    addPillow(B, (g) => eyelets.forEach(([x, y]) => { g.beginPath(); g.arc(x, y, 9, 0, TAU); g.lineWidth = 5; g.stroke(); }), 0.04, 1.5, false);
+    const laces = (g) => {
+      for (let i = 0; i < 5; i++) {
+        const [x0, y0] = eyelets[i], [x1, y1] = eyelets[i + 1];
+        g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2 + 6, (y0 + y1) / 2 - 22, x1 + 18, y1 - 30); g.stroke();
+        g.beginPath(); g.moveTo(x1, y1); g.quadraticCurveTo((x0 + x1) / 2 - 6, (y0 + y1) / 2 - 18, x0 + 24, y0 - 34); g.stroke();
+      }
+      g.beginPath(); g.moveTo(eyelets[0][0], eyelets[0][1]); g.bezierCurveTo(420, 380, 380, 470, 392, 540); g.stroke();
+      g.beginPath(); g.moveTo(eyelets[0][0] + 6, eyelets[0][1]); g.bezierCurveTo(470, 360, 470, 450, 430, 520); g.stroke();
+    };
+    addPillow(B, (g) => { g.lineWidth = 11; g.lineCap = 'round'; laces(g); }, 0.08, 3, false);
+    // Color
+    const g = B.alb.g;
+    g.fillStyle = '#e9ecef'; g.fill(up);
+    g.save(); g.clip(up);
+    // Malla del empeine: trama fina
+    g.strokeStyle = 'rgba(120,128,140,0.13)'; g.lineWidth = 1.4;
+    for (let x = -400; x < 1200; x += 9) { g.beginPath(); g.moveTo(x, 300); g.lineTo(x + 500, 800); g.stroke(); g.beginPath(); g.moveTo(x, 800); g.lineTo(x + 500, 300); g.stroke(); }
+    g.fillStyle = '#f6f7f8'; g.fill(toeCap); g.fill(heel); g.fill(eyestay);
+    g.fillStyle = accent; g.fill(stripe);
+    const sh = g.createLinearGradient(0, 380, 0, 712); sh.addColorStop(0, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(90,96,110,0.12)');
+    g.fillStyle = sh; g.fillRect(100, 300, 860, 420);
+    g.restore();
+    g.fillStyle = '#dfe3e8'; g.fill(tongue);
+    g.fillStyle = '#5a6070'; g.beginPath(); g.ellipse(476, 344, 26, 10, -0.1, 0, TAU); g.fill();
+    // Forro del cuello
+    g.strokeStyle = '#4a5060'; g.lineWidth = 12; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(206, 404); g.bezierCurveTo(252, 378, 298, 384, 320, 398); g.bezierCurveTo(356, 424, 404, 424, 428, 402); g.stroke();
+    // Costuras
+    g.strokeStyle = 'rgba(70,76,90,0.55)'; g.lineWidth = 2.2; g.setLineDash([7, 6]);
+    g.save(); g.clip(up);
+    g.translate(0, 0);
+    [toeCap, heel, eyestay, stripe].forEach((p) => g.stroke(p));
+    g.restore();
+    g.setLineDash([]);
+    // Suela
+    g.fillStyle = '#fbfbfa'; g.fill(mid);
+    g.strokeStyle = 'rgba(150,150,140,0.5)'; g.lineWidth = 2; g.beginPath(); g.moveTo(150, 734); g.bezierCurveTo(400, 738, 700, 736, 925, 728); g.stroke();
+    g.fillStyle = '#b98e5a'; g.fill(out);
+    g.save(); g.clip(out); g.fillStyle = 'rgba(70,45,20,0.35)'; for (let x = 170; x < 900; x += 26) g.fillRect(x, 798, 12, 16); g.restore();
+    // Ojales y cordones
+    eyelets.forEach(([x, y]) => { g.fillStyle = '#9aa0aa'; g.beginPath(); g.arc(x, y, 10, 0, TAU); g.fill(); g.fillStyle = '#2b2f38'; g.beginPath(); g.arc(x, y, 5, 0, TAU); g.fill(); });
+    g.strokeStyle = '#fafafa'; g.lineWidth = 10; g.lineCap = 'round'; laces(g);
+    g.strokeStyle = 'rgba(120,120,130,0.4)'; g.lineWidth = 1.5; laces(g);
+    const mg = B.mat.g;
+    mg.fillStyle = matCol(MAT.fabric); mg.fill(up); mg.fill(tongue);
+    mg.fillStyle = matCol(MAT.rubber); mg.fill(toeCap); mg.fill(heel); mg.fill(eyestay); mg.fill(stripe); mg.fill(mid); mg.fill(out);
+    B.ins.g.fillStyle = '#fff'; B.ins.g.fill(up); B.ins.g.fill(mid); B.ins.g.fill(tongue);
   }
   function geoPan(B) {
     woodBg(B);
@@ -930,9 +1129,9 @@
     const pc = S.panCenter;
     for (let y = 0; y < T; y++) for (let x = 0; x < T; x++) {
       const i = y * T + x, m = M[i], n = fine[i] - 0.5;
-      if (m === MAT.skin) Hh[i] += n * (0.4 + 1.0 * real);
+      if (m === MAT.skin) Hh[i] += n * (0.2 + 0.45 * real);
       else if (m === MAT.towel) Hh[i] += (rng() - 0.5) * 1.1 + n * 2.2;
-      else if (m === MAT.fabric) Hh[i] += Math.sin(x * 0.9) * Math.sin(y * 0.9) * 0.7 + n * 0.4;
+      else if (m === MAT.fabric) Hh[i] += Math.sin(x * 0.9) * Math.sin(y * 0.9) * 0.25 + n * 0.25;
       else if (m === MAT.wood) Hh[i] += n * 1.2 + Math.sin(y * 0.35 + n * 3) * 0.25;
       else if (m === MAT.metal && pc) Hh[i] += Math.sin(Math.hypot(x - pc[0] * B.ts, y - pc[1] * B.ts) * 1.4) * 0.12 + n * 0.1;
       else if (m === MAT.rubber) Hh[i] += n * 0.5;
@@ -941,19 +1140,19 @@
     // Poros con profundidad
     if (S.kind === 'skin' || SCENES[S.caseId].skin || S.caseId === 'eye') {
       const dens = (S.client ? S.client.pores : 1) * (0.4 + 1.2 * set01('pores'));
-      const count = Math.round(T * T / 260 * dens);
+      const count = Math.round(T * T / 720 * dens);
       for (let k = 0; k < count; k++) {
         const x = 2 + Math.floor(rng() * (T - 4)), y = 2 + Math.floor(rng() * (T - 4)), i = y * T + x;
         if (M[i] !== MAT.skin) continue;
-        const onZone = INS[i] ? 1.25 : 0.8;
-        const r = (0.5 + rng() * 0.9) * onZone * (T / 768);
+        const onZone = INS[i] ? 1 : 0.55;
+        const r = (0.4 + rng() * 0.5) * onZone * (T / 768);
         const R = Math.ceil(r + 1);
         for (let yy = -R; yy <= R; yy++) for (let xx = -R; xx <= R; xx++) {
           const d = Math.hypot(xx, yy) / r;
           if (d >= 1) continue;
           const j = (y + yy) * T + (x + xx);
-          Hh[j] -= (1 - d * d) * (0.7 + 0.9 * real) * onZone;
-          const f = 1 - (1 - d) * 0.1 * onZone;
+          Hh[j] -= (1 - d * d) * (0.25 + 0.35 * real) * onZone;
+          const f = 1 - (1 - d) * 0.035 * onZone;
           A[j * 3] *= f; A[j * 3 + 1] *= f; A[j * 3 + 2] *= f;
         }
       }
@@ -964,7 +1163,7 @@
         const a = rng() * TAU, len = (4 + rng() * 6) * (T / 768);
         for (let s = 0; s < len; s++) {
           const j = Math.floor(y) * T + Math.floor(x);
-          if (j > 0 && j < T * T && M[j] === MAT.skin) { A[j * 3] *= 0.86; A[j * 3 + 1] *= 0.84; A[j * 3 + 2] *= 0.82; }
+          if (j > 0 && j < T * T && M[j] === MAT.skin) { A[j * 3] *= 0.93; A[j * 3 + 1] *= 0.92; A[j * 3 + 2] *= 0.91; }
           x += Math.cos(a); y += Math.sin(a);
         }
       }
@@ -1063,7 +1262,7 @@
     }
     const out = S.litImg.data, A = S.A, M = S.M, L = S.L, Hv = S.Hv;
     const real = set01('realism'), shineK = 0.35 + 1.3 * set01('shine');
-    const aoK = 0.03 + 0.09 * real, sssK = 0.5 + 0.8 * real;
+    const aoK = 0.02 + 0.045 * real, sssK = 0.7 + 1.0 * real;
     const pal = clean ? S.palRgb : null;
     for (let y = y0; y <= y1; y++) {
       const v = y / T;
@@ -1073,7 +1272,7 @@
         let nx = hl - hr, ny = hu - hd;
         const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1);
         nx *= inv; ny *= inv; const nz = inv;
-        const dif = Math.max(0, nx * L[0] + ny * L[1] + nz * L[2]);
+        const ndl = nx * L[0] + ny * L[1] + nz * L[2], dif = Math.max(0, (ndl + 0.3) / 1.3);
         const cav = hl + hr + hu + hd - 4 * hc;
         let ao = 1 - cav * aoK; ao = ao < 0.5 ? 0.5 : ao > 1.15 ? 1.15 : ao;
         const i = y * T + x, m = M[i], u = x / T;
@@ -1103,9 +1302,9 @@
           if (fo > 0.01) { a = Math.min(1, fo * (0.55 + BU[i] * 0.6)); r += (250 - r) * a; g += (252 - g) * a; b += (255 - b) * a; gloss += fo * 1.2; }
           if (sh > 0.01) { gloss += sh * 1.6; spec = Math.max(spec, MSPEC[m] + sh * 0.5); }
         }
-        let shade = (0.47 + 0.66 * dif) * ao;
+        let shade = (0.42 + 0.68 * dif) * ao;
         let R = r * shade, G = g * shade, Bc = b * shade;
-        if (MSSS[m] > 0) { const s = (1 - dif) * MSSS[m] * sssK; R += s * 26; G += s * 6; Bc += s * 3; }
+        if (MSSS[m] > 0) { const s = (1 - dif) * MSSS[m] * sssK; R += s * 30; G += s * 9; Bc += s * 5; }
         const nh = nx * Hv[0] + ny * Hv[1] + nz * Hv[2];
         if (nh > 0) {
           const sp = spec * gloss * shineK;
@@ -1441,6 +1640,7 @@
   }
 
   canvas.addEventListener('pointerdown', (e) => {
+    if (el.mPanel && !el.mPanel.classList.contains('hidden')) el.mPanel.classList.add('hidden');
     AudioFX.unlock();
     e.preventDefault();
     try { canvas.setPointerCapture(e.pointerId); } catch (_) { /* opcional */ }
@@ -2077,7 +2277,9 @@
       AudioFX.setVoice('hum', voices.hum, voices.humF);
     }
     const pct = Math.floor(progress() * 100);
-    if (pct !== S.lastPct) { S.lastPct = pct; el.progress.textContent = `Limpio ${pct} %`; }
+    if (pct !== S.lastPct) { S.lastPct = pct; el.progress.textContent = `Limpio ${pct} %`; el.progBar.style.width = pct + '%'; }
+    const cn = save.coins + (S.coins || 0);
+    if (cn !== S.lastCoins) { S.lastCoins = cn; el.hudCoins.textContent = cn; }
     if (S.time >= (S.hintAt || 0)) {
       S.hintAt = S.time + 0.6;
       const h = hintText();
@@ -2546,16 +2748,28 @@
     ctx.fillStyle = S.kind === 'skin' ? tone.deep : SCENES[S.caseId].skin ? byId(THEMES, save.equipped.bg).towel : '#b98c5c';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.imageSmoothingEnabled = true;
-    // Bandas fuera de la textura: color medio de la escena con sombra suave hacia el borde
-    if (!S.bandCol || S.time - (S.bandAt || -9) > 1.5) {
-      const c1 = document.createElement('canvas'); c1.width = 1; c1.height = 1;
-      const g1 = c1.getContext('2d'); g1.drawImage(S.lit, 0, 0, 1, 1);
-      const d = g1.getImageData(0, 0, 1, 1).data;
-      S.bandCol = `rgb(${d[0]},${d[1]},${d[2]})`; S.bandAt = S.time;
-    }
-    ctx.fillStyle = S.bandCol; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // Fuera de la textura: reflejo en espejo de los bordes (sin franjas planas) y viñeta suave
+    const T = S.T, sx = toSX(0), sy = toSY(0), sw = 1000 * K, sh = 1000 * K;
+    const needX = sx > 0.5 || sx + sw < W - 0.5, needY = sy > 0.5 || sy + sh < H - 0.5;
     ctx.setTransform((DPR * K) / S.ts, 0, 0, (DPR * K) / S.ts, DPR * OX, DPR * OY);
+    for (let j = needY ? -1 : 0; j <= (needY ? 1 : 0); j++) for (let i = needX ? -1 : 0; i <= (needX ? 1 : 0); i++) {
+      if (!i && !j) continue;
+      ctx.save(); ctx.translate(i === 1 ? 2 * T : 0, j === 1 ? 2 * T : 0); ctx.scale(i ? -1 : 1, j ? -1 : 1);
+      ctx.drawImage(S.lit, 0, 0); ctx.restore();
+    }
     ctx.drawImage(S.lit, 0, 0);
+    if (needX || needY) {
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      ctx.fillStyle = 'rgba(20,12,10,0.28)';
+      if (sx > 0) ctx.fillRect(0, 0, sx, H);
+      if (sx + sw < W) ctx.fillRect(sx + sw, 0, W - sx - sw, H);
+      if (sy > 0) ctx.fillRect(Math.max(0, sx), 0, Math.min(W, sx + sw) - Math.max(0, sx), sy);
+      if (sy + sh < H) ctx.fillRect(Math.max(0, sx), sy + sh, Math.min(W, sx + sw) - Math.max(0, sx), H - sy - sh);
+      const fade = 40;
+      const edge = (x0, y0, x1, y1) => { const gr = ctx.createLinearGradient(x0, y0, x1, y1); gr.addColorStop(0, 'rgba(20,12,10,0.28)'); gr.addColorStop(1, 'rgba(20,12,10,0)'); return gr; };
+      if (sx > 0) { ctx.fillStyle = edge(sx, 0, sx + fade, 0); ctx.fillRect(sx, 0, fade, H); }
+      if (sx + sw < W) { ctx.fillStyle = edge(sx + sw, 0, sx + sw - fade, 0); ctx.fillRect(sx + sw - fade, 0, fade, H); }
+    }
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     if (S.scratches.length) {
       ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1.2; ctx.lineCap = 'round';
@@ -2848,10 +3062,12 @@
     const n = save.daily ? save.daily.missions.filter((m) => m.progress >= m.target && !m.claimed).length : 0;
     b.textContent = n;
     b.classList.toggle('hidden', n === 0);
+    const hb = $('#hudMissionBadge'); hb.textContent = n; hb.classList.toggle('hidden', n === 0);
   }
 
   function refreshHUD(bump) {
     el.coin.textContent = save.coins;
+    el.hudCoins.textContent = save.coins + (S && screen === 'game' ? S.coins || 0 : 0);
     el.level.textContent = 'Nivel ' + save.level;
     $('#homeLevel').textContent = 'Nivel ' + save.level;
     $('#homeXp').textContent = `${save.xp} / ${xpNeeded(save.level)} XP`;
@@ -2865,6 +3081,7 @@
     el.mute.setAttribute('aria-pressed', String(save.audio.muted));
     el.mute.setAttribute('aria-label', save.audio.muted ? 'Activar sonido' : 'Silenciar sonido');
     el.volume.value = Math.round(save.audio.volume * 100);
+    if (el.hudMute) { el.hudMute.innerHTML = el.mute.innerHTML; el.hudMute.setAttribute('aria-label', el.mute.getAttribute('aria-label')); }
   }
 
   // --- Potenciadores en partida ---
@@ -3017,7 +3234,8 @@
     el.home.classList.toggle('hidden', name === 'home');
     document.body.classList.toggle('in-game', name === 'game');
     if (name !== 'game') { AudioFX.silence(); P.down = false; P.id = null; P.hover = false; pointers.clear(); gesture = null; el.catMini.classList.remove('show'); }
-    if (name === 'home') { ensureDaily(); refreshHUD(); renderDiffRow(); }
+    if (name === 'home') { ensureDaily(); refreshHUD(); renderDiffRow(); renderHomeSide(); }
+    if (name !== 'game' && el.mPanel) el.mPanel.classList.add('hidden');
     if (name === 'modes') renderModes();
     if (name === 'missions') { ensureDaily(); renderMissions(); }
     if (name === 'album') renderAlbum();
@@ -3157,6 +3375,61 @@
   }
 
   // --- Misiones ---
+  // Lista compacta de misiones (inicio y panel dentro del juego)
+  function claimMission(m) {
+    if (m.claimed || m.progress < m.target) return;
+    m.claimed = true;
+    save.coins += m.reward;
+    persist();
+    AudioFX.unlock(); AudioFX.coin();
+    refreshHUD(true);
+    renderMissionViews();
+    showCat('tears', `Misión cumplida: +${m.reward} monedas`);
+  }
+  function renderMissionMini(box) {
+    if (!box || !save.daily) return;
+    box.innerHTML = '';
+    save.daily.missions.forEach((m) => {
+      const tpl = MISSION_TEMPLATES.find((t) => t.id === m.id);
+      const done = m.progress >= m.target;
+      const row = document.createElement('div');
+      row.className = 'mm-row' + (m.claimed ? ' claimed' : done ? ' ready' : '');
+      const pct = Math.min(100, Math.round((m.progress / m.target) * 100));
+      row.innerHTML = `<div class="mm-main"><span class="mm-text">${tpl ? tpl.text(m.target) : m.id}</span><div class="mm-bar"><div style="width:${pct}%"></div></div></div>` +
+        (m.claimed ? '<span class="mm-state">Hecha</span>' : done ? `<button class="mm-claim" type="button">+${m.reward}</button>` : `<span class="mm-state">${Math.min(m.progress, m.target)}/${m.target}</span>`);
+      const b = row.querySelector('button');
+      if (b) b.addEventListener('click', (e) => { e.stopPropagation(); claimMission(m); });
+      box.appendChild(row);
+    });
+  }
+  function missionResetText() {
+    const now = new Date(), mid = new Date(now); mid.setHours(24, 0, 0, 0);
+    const mins = Math.max(0, Math.round((mid - now) / 60000));
+    return `Nuevas en ${Math.floor(mins / 60)} h ${mins % 60} min`;
+  }
+  function renderHomeSide() {
+    ensureDaily();
+    renderMissionMini($('#homeMissions'));
+    $('#homeMissionReset').textContent = missionResetText();
+    const st = save.stats, m = st.medals || {};
+    $('#homeStats').innerHTML = `<div><b>${save.sessions}</b><span>Partidas</span></div><div><b>${(m.s || 0) + (m.oro || 0)}</b><span>Oro o S</span></div><div><b>${Object.keys(save.album || {}).length}</b><span>Gatos</span></div><div><b>x${st.bestCombo || 0}</b><span>Mejor combo</span></div>`;
+  }
+  function renderHudMissions() {
+    const p = el.mPanel; if (!p) return;
+    p.innerHTML = `<div class="side-head"><h3>Misiones de hoy</h3><span class="side-sub">${missionResetText()}</span></div><div class="mission-mini"></div>`;
+    renderMissionMini(p.querySelector('.mission-mini'));
+  }
+  function renderMissionViews() {
+    if (screen === 'missions') renderMissions();
+    if (screen === 'home') renderHomeSide();
+    if (el.mPanel && !el.mPanel.classList.contains('hidden')) renderHudMissions();
+  }
+  function toggleHudMissions(force) {
+    const open = force != null ? force : el.mPanel.classList.contains('hidden');
+    el.mPanel.classList.toggle('hidden', !open);
+    if (open) { ensureDaily(); renderHudMissions(); }
+  }
+
   function renderMissions() {
     const list = $('#missionList');
     list.innerHTML = '';
@@ -3170,16 +3443,7 @@
         <div class="progress"><div style="width:${Math.round((m.progress / m.target) * 100)}%"></div></div>
         <div class="meta"><span>${m.progress} / ${m.target}</span>${m.claimed ? '<span>Reclamada</span>' : `<button class="btn ${done ? 'primary' : ''}" type="button" ${done ? '' : 'disabled'}>Reclamar</button>`}</div>`;
       const btn = card.querySelector('button');
-      if (btn) btn.addEventListener('click', () => {
-        if (m.claimed || m.progress < m.target) return;
-        m.claimed = true;
-        save.coins += m.reward;
-        persist();
-        AudioFX.unlock(); AudioFX.coin();
-        refreshHUD(true);
-        renderMissions();
-        showCat('tears', `Misión cumplida: +${m.reward} monedas`);
-      });
+      if (btn) btn.addEventListener('click', () => claimMission(m));
       list.appendChild(card);
     });
     const note = document.createElement('p');
@@ -3365,6 +3629,10 @@
   $('#btnSumHome').addEventListener('click', go(() => { S = null; showScreen('home'); }));
   $('#btnSumShare').addEventListener('click', go(() => { if (S && S.lastPhoto) sharePhoto(S.lastPhoto); }));
   el.home.addEventListener('click', go(() => { S = null; showScreen('home'); }));
+  $('#hudBack').addEventListener('click', go(() => { S = null; showScreen('home'); }));
+  $('#hudMissions').addEventListener('click', (e) => { e.stopPropagation(); AudioFX.unlock(); AudioFX.click(); toggleHudMissions(); });
+  el.hudMute.addEventListener('click', () => el.mute.click());
+  el.mPanel.addEventListener('pointerdown', (e) => e.stopPropagation());
   el.finish.addEventListener('click', () => { AudioFX.unlock(); AudioFX.click(); requestFinish(); });
   $('#btnLight').addEventListener('click', () => { if (!S || !S.lit) return; AudioFX.click(); setLight((CAM.light + 1) % LIGHTS.length); toast(`Luz: ${LIGHTS[CAM.light].name}`); });
   $('#btnCenter').addEventListener('click', () => { AudioFX.click(); resetCam(); });
@@ -3442,6 +3710,7 @@
   applyTheme();
   refreshHUD();
   renderDiffRow();
+  renderHomeSide();
   refreshAudioUI();
   loadCatAssets();
   setTimeout(flushFeedback, 2500);
